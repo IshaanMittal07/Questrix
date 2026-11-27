@@ -374,13 +374,13 @@ end $$;
 -- with the bonus counted.
 create temp table m7 as select pg_temp.reach(7, 40) as j;
 select is((select j - 'completion_id' - 'local_date' from m7),
-  jsonb_build_object('occurrence', 1, 'target', 1, 'points_awarded', 21, 'multiplier', 1.07,
+  jsonb_build_object('occurrence', 1, 'target', 1, 'points_awarded', 21, 'multiplier', 1.07, 'anytime', false,
                      'points_capped', false, 'points_today', 21, 'daily_points_cap', 200,
                      'current_streak', 7, 'habit_streak', 1, 'milestone', 7, 'milestone_points', 75,
                      'new_balance', 96, 'lifetime_points', 96, 'level', 2),
   'streak 7: the 7-day milestone (75) is awarded, and the result counts it in balance, lifetime and level');
 select is((select array_agg(k || ':' || jsonb_typeof(j -> k) order by k) from m7, jsonb_object_keys(j) as k),
-  array['completion_id:string', 'current_streak:number', 'daily_points_cap:number',
+  array['anytime:boolean', 'completion_id:string', 'current_streak:number', 'daily_points_cap:number',
         'habit_streak:number', 'level:number',
         'lifetime_points:number', 'local_date:string', 'milestone:number', 'milestone_points:number',
         'multiplier:number', 'new_balance:number', 'occurrence:number', 'points_awarded:number',
