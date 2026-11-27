@@ -93,7 +93,7 @@ select is((select array_agg(k order by k) from r, jsonb_object_keys(r.j) k where
         'points_balance', 'points_today', 'relived', 'scheduled_count', 'streak_freezes', 'timezone', 'undo_window_minutes', 'username'],
   'the JSON has exactly the documented keys');
 select is((select array_agg(k order by k) from r, jsonb_object_keys(pg_temp.habit(r.j, 'A')) k where n = 'g1a'),
-  array['category', 'color', 'completions', 'difficulty', 'done', 'habit_streak', 'icon', 'id', 'joined_late', 'target', 'title'],
+  array['anytime', 'category', 'color', 'completions', 'difficulty', 'done', 'habit_streak', 'icon', 'id', 'joined_late', 'target', 'title'],
   'each habit has exactly the documented keys');
 select ok((select (j ->> 'local_date')::date = pg_temp.day(1) and (j ->> 'local_hour')::int = 12
                   and j ->> 'timezone' = 'UTC' and (j ->> 'undo_window_minutes')::int = 15
@@ -516,7 +516,7 @@ select ok((select j ->> 'local_date' ~ '^\d{4}-\d{2}-\d{2}$' and (j -> 'local_ho
   'local_date is YYYY-MM-DD, local_hour a whole number, and the names are the profile''s');
 select is((select array_agg(k || ':' || jsonb_typeof(h -> k) order by k)
            from r, pg_temp.habit(r.j, 'A') h, jsonb_object_keys(h) k where n = 'g1b'),
-  array['category:string', 'color:string', 'completions:array', 'difficulty:string', 'done:number',
+  array['anytime:boolean', 'category:string', 'color:string', 'completions:array', 'difficulty:string', 'done:number',
         'habit_streak:number', 'icon:string', 'id:string', 'joined_late:boolean', 'target:number', 'title:string'],
   'habit JSON types');
 select is((select array_agg(k || ':' || jsonb_typeof(c -> k) order by k)

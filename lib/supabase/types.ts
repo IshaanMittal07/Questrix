@@ -262,6 +262,7 @@ export type Database = {
       daily_schedule_habits: {
         Row: {
           added_at: string;
+          anytime: boolean;
           difficulty: Database["public"]["Enums"]["habit_difficulty"];
           habit_id: string;
           initial: boolean;
@@ -272,6 +273,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           added_at?: string;
+          anytime?: boolean;
           difficulty: Database["public"]["Enums"]["habit_difficulty"];
           habit_id: string;
           initial?: boolean;
@@ -281,6 +283,7 @@ export type Database = {
         };
         Update: {
           added_at?: string;
+          anytime?: boolean;
           difficulty?: Database["public"]["Enums"]["habit_difficulty"];
           habit_id?: string;
           initial?: boolean;
@@ -647,6 +650,8 @@ export type Database = {
           difficulty: Database["public"]["Enums"]["habit_difficulty"];
           icon: string | null;
           id: string;
+          is_public: boolean;
+          kind: string;
           reminder_times: string[];
           reminders_enabled: boolean;
           sort_order: number;
@@ -666,6 +671,8 @@ export type Database = {
           difficulty?: Database["public"]["Enums"]["habit_difficulty"];
           icon?: string | null;
           id?: string;
+          is_public?: boolean;
+          kind?: string;
           reminder_times?: string[];
           reminders_enabled?: boolean;
           sort_order?: number;
@@ -684,6 +691,8 @@ export type Database = {
           difficulty?: Database["public"]["Enums"]["habit_difficulty"];
           icon?: string | null;
           id?: string;
+          is_public?: boolean;
+          kind?: string;
           reminder_times?: string[];
           reminders_enabled?: boolean;
           sort_order?: number;
