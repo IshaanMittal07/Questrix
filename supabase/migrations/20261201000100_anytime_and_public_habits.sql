@@ -983,3 +983,114 @@ as $$
     on sh.user_id = p_uid and sh.local_date = s.local_date and sh.habit_id = p_habit_id
   where s.local_date is null or (sh.habit_id is not null and not sh.anytime);
 $$;
+
+/**
+ * #119: the east-move inheritance for habit streaks repeats habit_missed_days
+ * inline; it skips checklist days the same way, so a move can't bridge one
+ * the engine already treats as a rest day for the habit. Otherwise unchanged
+ * from 20261119000100_relived_days.sql.
+ */
+create or replace function public.profiles_validate()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old_today date;
+  v_new_today date;
+  v_cooldown int;
+  v_lookback int;
+begin
+  -- Only validate when it changes: profiles are updated on every completion.
+  if (tg_op = 'INSERT' or new.timezone is distinct from old.timezone)
+     and not exists (select 1 from pg_catalog.pg_timezone_names where name = new.timezone) then
+    raise exception 'Unknown timezone: %', new.timezone using errcode = '22023';
+  end if;
+
+  -- After onboarding, a timezone change is limited and must not gain a
+  -- streak day. During onboarding (old.onboarded_at null) it's free: step 1
+  -- sets username and timezone in one update, which takes FOR UPDATE on the
+  -- profile, so it mustn't snapshot either (D5).
+  if tg_op = 'UPDATE' and new.timezone is distinct from old.timezone
+     and old.onboarded_at is not null then
+    -- A username change takes FOR UPDATE on this row, which blocks the FK
+    -- checks a concurrent snapshot makes; doing both here could deadlock (D5).
+    if new.username is distinct from old.username then
+      raise exception 'Change your username and timezone separately'
+        using errcode = 'QX002';
+    end if;
+    v_cooldown := (public.economy_value('timezone_change_cooldown_days'))::int;
+    if old.timezone_changed_at is not null
+       and old.timezone_changed_at > now() - make_interval(days => v_cooldown) then
+      raise exception 'You can change your timezone once every % days', v_cooldown
+        using errcode = 'QX001',
+              -- In the user's (old) timezone, rounded up to the minute so
+              -- a retry at that time succeeds.
+              hint = 'Try again on or after '
+                || to_char(date_trunc('minute',
+                             (old.timezone_changed_at + make_interval(days => v_cooldown)
+                              + interval '1 minute' - interval '1 microsecond')
+                             at time zone old.timezone),
+                           'YYYY-MM-DD HH24:MI')
+                || ' (' || old.timezone || ').';
+    end if;
+    -- Snapshot the old timezone's days first; the profile row still holds
+    -- the old timezone until this statement finishes.
+    v_lookback := (public.economy_value('streak_lookback_days'))::int;
+    v_old_today := public.ensure_daily_schedule(old.id, now());
+    v_new_today := public.local_date_in(new.timezone, now());
+    -- Moving east: the new timezone's days up to its today are the same real
+    -- day as the old today. If nothing was required there (today already
+    -- counted, or every day since the last counted one was a rest day), the
+    -- new today inherits the counted day, so the jump can't count an extra
+    -- streak day. If a scheduled day is pending, it stays pending and
+    -- becomes a missed day (fail closed).
+    if v_new_today > v_old_today
+       and old.last_streak_date is not null
+       and old.last_streak_date >= v_old_today - v_lookback
+       and not exists (
+         select 1 from generate_series(1, v_old_today - old.last_streak_date) as g(i)
+         left join public.daily_schedule s
+           on s.user_id = old.id and s.local_date = old.last_streak_date + g.i
+         where s.scheduled_count is distinct from 0) then
+      new.last_streak_date := greatest(old.last_streak_date, v_new_today);
+    end if;
+    -- Per-habit streaks, each on its own schedule: a habit inherits if it has
+    -- nothing pending in the old zone (counted today, or not in any day's
+    -- snapshot since its last count; a missing day fails closed).
+    if v_new_today > v_old_today then
+      update public.habit_streaks hs
+         set last_date = greatest(hs.last_date, v_new_today)
+       where hs.user_id = old.id
+         and hs.last_date >= v_old_today - v_lookback
+         and not exists (
+           select 1 from generate_series(1, v_old_today - hs.last_date) as g(i)
+           left join public.daily_schedule s
+             on s.user_id = old.id and s.local_date = hs.last_date + g.i
+           left join public.daily_schedule_habits sh
+             on sh.user_id = old.id and sh.local_date = s.local_date
+            and sh.habit_id = hs.habit_id
+           -- #119: a day the habit spent as a checklist habit is a rest
+           -- day for it, as habit_missed_days counts it.
+           where s.local_date is null or (sh.habit_id is not null and not sh.anytime));
+    end if;
+    -- Moving west (#81): days before the old today are relived. Record the
+    -- furthest day reached; greatest() ignores a null old floor.
+    if v_new_today < v_old_today then
+      new.engine_floor_date := greatest(old.engine_floor_date, v_old_today);
+    end if;
+    new.timezone_changed_at := now();
+  end if;
+
+  if tg_op = 'UPDATE' and new.username is distinct from old.username then
+    if public.is_reserved_username(new.username::text) then
+      raise exception 'That username is reserved' using errcode = '23514';
+    end if;
+    if new.onboarded_at is null then
+      new.onboarded_at := now();
+    end if;
+  end if;
+  return new;
+end;
+$$;

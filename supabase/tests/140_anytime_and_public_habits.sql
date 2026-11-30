@@ -4,7 +4,7 @@
 -- missed day. is_public decides which habits the weekly summary card names.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(37);
+select plan(38);
 
 create function pg_temp.t(k int, m numeric default 0) returns timestamptz language sql as $$
   select (date_trunc('day', now() at time zone 'UTC') at time zone 'UTC')
@@ -224,6 +224,23 @@ insert into public.habits (user_id, title, category, difficulty, days_of_week, t
 update public.profiles set onboarded_at = now() - interval '2 days' where id = '80000005-0000-0000-0000-000000000000';
 select is((select jsonb_array_length(public.get_today_at('80000005-0000-0000-0000-000000000000', now()) -> 'habits')), 1,
   'schedule_max_habits caps scheduled and anytime habits together');
+
+-- An east move inherits a habit streak across a checklist day, as the engine
+-- would (UTC-12 to UTC+14 always reaches a later date).
+insert into auth.users (id, email) values ('80000006-0000-0000-0000-000000000000', 'any6@example.com');
+update public.profiles set timezone = 'Etc/GMT+12', onboarded_at = now() - interval '30 days'
+ where id = '80000006-0000-0000-0000-000000000000';
+insert into public.habits (id, user_id, title, category, difficulty, days_of_week, target_per_day, kind, created_at) values
+  ('8f000000-0000-0000-0000-000000000001', '80000006-0000-0000-0000-000000000000',
+   'Tidy', 'other', 'easy', '{0,1,2,3,4,5,6}', 1, 'anytime', now() - interval '30 days');
+select public.get_today_at('80000006-0000-0000-0000-000000000000', now());
+insert into public.habit_streaks (habit_id, user_id, current, longest, last_date) values
+  ('8f000000-0000-0000-0000-000000000001', '80000006-0000-0000-0000-000000000000', 3, 3,
+   public.local_date_in('Etc/GMT+12', now()) - 1);
+update public.profiles set timezone = 'Pacific/Kiritimati' where id = '80000006-0000-0000-0000-000000000000';
+select is((select last_date from public.habit_streaks where habit_id = '8f000000-0000-0000-0000-000000000001'),
+  public.local_date_in('Pacific/Kiritimati', now()),
+  'an east move carries a habit streak over a day it spent as a checklist habit');
 
 select * from finish();
 rollback;
