@@ -134,7 +134,8 @@ test("create, run, duplicate and delete a routine on iPhone 13", async ({
   ).toBeVisible();
   await expect(page.getByTestId("balance").first()).toHaveText("20 pts");
 
-  // The strip is server state: after a reload today's cell is a streak day.
+  // Today's cell follows the completion at once, and still after a reload.
+  await expect(todayCell(page)).toHaveAttribute("data-state", "counted");
   await page.reload();
   await expect(todayCell(page)).toHaveAttribute("data-state", "counted");
 
