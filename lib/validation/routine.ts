@@ -11,7 +11,10 @@ import { ROUTINE_LIMITS } from "@/lib/routines/types";
 export const routineIdSchema = z.uuid("That routine doesn't exist.");
 
 export const routineStepSchema = z.strictObject({
-  habit_id: z.uuid("Pick a habit for each step"),
+  // Lower-cased, as habitIdSchema does, so case variants compare equal.
+  habit_id: z
+    .uuid("Pick a habit for each step")
+    .transform((v) => v.toLowerCase()),
   duration_seconds: z
     .int()
     .min(ROUTINE_LIMITS.durationMin, "A timer is at least 10 seconds")

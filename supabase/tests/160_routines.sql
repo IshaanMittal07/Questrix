@@ -289,13 +289,11 @@ select is((select jsonb_path_query_array(r -> 'steps', '$[*].duration_seconds')
   '[10, 3600]'::jsonb, 'with steps in order and their timers');
 select ok((select not (j::text like '%Bob%') from ex), 'and nothing of another user''s');
 
--- ── Known gaps (reported; see the PR) ───────────────────────────────────────
-select todo('save_routine compares habit ids as text: case variants of one id pass the duplicate check and hit the unique index (23505)', 1);
+-- ── Review fixes: id case and whole-number timers ───────────────────────────
 select throws_ok(format('select public.save_routine(%L, %L, %L::jsonb)', 'Case', 'sun',
                         jsonb_build_array(jsonb_build_object('habit_id', pg_temp.ha(2)::text),
                                           jsonb_build_object('habit_id', upper(pg_temp.ha(2)::text)))),
   '22023', null, 'the same habit in two letter cases is refused as bad input');
-select todo('save_routine casts the timer''s text to int, so 600.0 (a whole number) fails with 22P02', 1);
 select lives_ok($$select public.save_routine('Decimal', 'sun', pg_temp.timed('600.0'))$$,
   'a whole-number timer written as 600.0 is accepted');
 

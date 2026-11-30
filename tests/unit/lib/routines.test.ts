@@ -308,10 +308,7 @@ describe("routineSaveSchema", () => {
     ).toBe(true);
   });
 
-  // Known bug (#121): ids aren't lower-cased (habitIdSchema does), so case
-  // variants of one habit pass here and in save_routine, then hit the unique
-  // index (23505, "Couldn't save"). Flip to it() once fixed.
-  it.fails("refuses one habit id twice in different letter cases", () => {
+  it("refuses one habit id twice in different letter cases", () => {
     expect(
       issue({
         ...valid,

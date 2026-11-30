@@ -42,6 +42,8 @@ export function IconPicker({
     >
       <input
         type="radio"
+        // The picked option holds the field's id, so a form can focus it.
+        id={value === k ? id : undefined}
         name={`${id}-icon`}
         value={k}
         checked={value === k}

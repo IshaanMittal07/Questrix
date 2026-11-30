@@ -221,7 +221,8 @@ begin
           or not exists (
             select 1 from public.habits h
             where h.id = (s ->> 'habit_id')::uuid and h.user_id = v_uid and h.archived_at is null))
-     or (select count(distinct s ->> 'habit_id') from jsonb_array_elements(p_steps) s)
+     -- As uuids, so letter-case variants of one id count once.
+     or (select count(distinct (s ->> 'habit_id')::uuid) from jsonb_array_elements(p_steps) s)
         <> jsonb_array_length(p_steps)
      or exists (
        select 1 from jsonb_array_elements(p_steps) s
@@ -252,7 +253,9 @@ begin
   end if;
 
   insert into public.routine_steps (routine_id, user_id, habit_id, position, duration_seconds)
-  select v_id, v_uid, (s ->> 'habit_id')::uuid, (o - 1)::smallint, (s ->> 'duration_seconds')::int
+  -- Via numeric: a whole number may arrive as 600.0 (checked above).
+  select v_id, v_uid, (s ->> 'habit_id')::uuid, (o - 1)::smallint,
+         (s ->> 'duration_seconds')::numeric::int
   from jsonb_array_elements(p_steps) with ordinality as e(s, o);
 
   return v_id;

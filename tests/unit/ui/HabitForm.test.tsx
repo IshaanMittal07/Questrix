@@ -560,10 +560,7 @@ describe("HabitForm (field edge cases)", { timeout: 20_000 }, () => {
     expect(screen.queryByText("Pick an icon from the set")).toBeNull();
   });
 
-  // Known bug (#121): focusField("icon") looks up id `${id}-icon`, but the
-  // IconPicker gives no element that id (it is only the radio group's name
-  // prefix), so an icon error moves focus nowhere. Flip to it() once fixed.
-  it.fails("focuses the picked icon on an icon error", async () => {
+  it("focuses the picked icon on an icon error", async () => {
     const user = userEvent.setup();
     updateHabit.mockResolvedValueOnce({
       ok: false,
@@ -573,7 +570,7 @@ describe("HabitForm (field edge cases)", { timeout: 20_000 }, () => {
     });
     editForm({ icon: "book" });
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await screen.findByText("Pick an icon from the set");
+    await screen.findAllByText("Pick an icon from the set");
     expect(screen.getByRole("radio", { name: "Read" })).toHaveFocus();
   });
 
