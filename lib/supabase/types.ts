@@ -1696,10 +1696,10 @@ export type Database = {
       save_routine: {
         Args: {
           p_icon: string;
-          p_id: string;
+          p_id?: string;
           p_name: string;
           p_steps: Json;
-          p_template_key: string;
+          p_template_key?: string;
         };
         Returns: string;
       };

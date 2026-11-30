@@ -1,6 +1,5 @@
 "use client";
 
-import { HabitIcon } from "@/components/icons/HabitIcon";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -13,6 +12,13 @@ import {
   type ReactNode,
 } from "react";
 
+import { HabitIcon } from "@/components/icons/HabitIcon";
+import {
+  RoutinePlayer,
+  type StepOutcome,
+} from "@/components/routines/RoutinePlayer";
+import { RoutinesSection } from "@/components/routines/RoutinesSection";
+import { WeekStrip } from "@/components/today/WeekStrip";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ProgressRing } from "@/components/ui/ProgressRing";
@@ -25,7 +31,9 @@ import {
   undoCompletion,
   type TodayErrorCode,
 } from "@/lib/today/actions";
+import type { RoutineView } from "@/lib/routines/types";
 import type { Today, TodayCompletion, TodayHabit } from "@/lib/today/types";
+import type { WeekDay } from "@/lib/today/week";
 
 import { useDeadlineClock } from "./clock";
 import { Confetti } from "./Confetti";
@@ -165,9 +173,14 @@ function vibrate() {
 export function TodayView({
   today: fromServer,
   avatar,
+  routines,
+  week,
 }: {
   today: Today;
   avatar?: ReactNode;
+  /** #121: shown above the habits; omitted in tests that don't need them. */
+  routines?: RoutineView[];
+  week?: WeekDay[];
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -192,6 +205,7 @@ export function TodayView({
   const [error, setError] = useState("");
   const [floats, setFloats] = useState<Float[]>([]);
   const [confetti, setConfetti] = useState(0);
+  const [playing, setPlaying] = useState<RoutineView | null>(null);
   const floatKey = useRef(0);
 
   // With cacheComponents the route is hidden (Activity), not unmounted, when
@@ -202,6 +216,7 @@ export function TodayView({
       setStatus("");
       setFloats([]);
       setConfetti(0);
+      setPlaying(null);
     },
     [],
   );
@@ -287,8 +302,15 @@ export function TodayView({
     setTimeout(() => setFloats((f) => f.filter((x) => x.key !== key)), 1_200);
   }
 
-  function complete(h: TodayHabit) {
-    if (h.done >= h.target) return;
+  /** Completes one occurrence; resolves what happened (for the player). */
+  function complete(h: TodayHabit): Promise<StepOutcome> {
+    if (h.done >= h.target) {
+      return Promise.resolve({ ok: false, reason: "done" });
+    }
+    return new Promise((resolve) => completeNow(h, resolve));
+  }
+
+  function completeNow(h: TodayHabit, resolve: (o: StepOutcome) => void) {
     setError("");
     vibrate();
     startTransition(async () => {
@@ -304,12 +326,14 @@ export function TodayView({
           setStatus(`Couldn't complete ${h.title}.`);
         }
         if (STALE.includes(res.code)) router.refresh();
+        resolve({ ok: false, reason: res.code === "done" ? "done" : "error" });
         return;
       }
       const e = res.event;
       if (!e) {
         setStatus(`${h.title} saved.`);
         adopt(res.today);
+        resolve({ ok: true, points: 0 });
         return;
       }
       showFloat(
@@ -349,6 +373,10 @@ export function TodayView({
       }
       setStatus(msg);
       adopt(res.today);
+      resolve({
+        ok: true,
+        points: e.points_awarded + (e.milestone_points ?? 0),
+      });
     });
   }
 
@@ -402,7 +430,7 @@ export function TodayView({
                 habit={h}
                 undoTarget={undoable(h, now)}
                 floats={floats.filter((f) => f.habitId === h.id)}
-                onComplete={() => complete(h)}
+                onComplete={() => void complete(h)}
                 onUndo={(c) => undo(h, c)}
                 // #82: only while a live streak stands and today isn't
                 // counted yet does joining late matter.
@@ -490,6 +518,8 @@ export function TodayView({
         </ProgressRing>
       </Card>
 
+      {week ? <WeekStrip days={week} /> : null}
+
       {today.at_risk ? (
         <AtRiskBanner
           streak={today.current_streak}
@@ -520,6 +550,10 @@ export function TodayView({
         <p role="alert" className="text-danger text-sm">
           {error}
         </p>
+      ) : null}
+
+      {routines ? (
+        <RoutinesSection routines={routines} onStart={setPlaying} />
       ) : null}
 
       {today.habits.length === 0 ? (
@@ -557,6 +591,18 @@ export function TodayView({
             : null}
         </>
       )}
+
+      {playing ? (
+        <RoutinePlayer
+          // A new run each time it's started.
+          key={playing.id}
+          routine={playing}
+          habits={today.habits}
+          streak={today.current_streak}
+          onComplete={complete}
+          onClose={() => setPlaying(null)}
+        />
+      ) : null}
 
       {confetti ? <Confetti key={confetti} /> : null}
     </div>

@@ -176,7 +176,7 @@ grant select on public.routine_steps to authenticated;
  * such routine, QX301 routine limit.
  */
 create function public.save_routine(
-  p_id uuid, p_name text, p_icon text, p_template_key text, p_steps jsonb)
+  p_name text, p_icon text, p_steps jsonb, p_id uuid default null, p_template_key text default null)
 returns uuid
 language plpgsql
 security definer
@@ -293,9 +293,9 @@ begin
 end;
 $$;
 
-revoke execute on function public.save_routine(uuid, text, text, text, jsonb) from public, anon;
+revoke execute on function public.save_routine(text, text, jsonb, uuid, text) from public, anon;
 revoke execute on function public.duplicate_routine(uuid) from public, anon;
-grant execute on function public.save_routine(uuid, text, text, text, jsonb) to authenticated;
+grant execute on function public.save_routine(text, text, jsonb, uuid, text) to authenticated;
 grant execute on function public.duplicate_routine(uuid) to authenticated;
 
 -- ── Export includes routines (H5) ────────────────────────────────────────────
