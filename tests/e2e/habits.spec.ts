@@ -25,13 +25,13 @@ test("create, edit, reorder, archive and restore habits", async ({
   // A custom habit.
   await page.getByRole("link", { name: "Add habit" }).click();
   await expect(page).toHaveURL(/\/habits\/new$/);
-  await page.getByLabel("Name").fill("Study");
+  await page.getByLabel("Name", { exact: true }).fill("Study");
   // The visible hint, and its one-off announcement in the status region.
   await expect(page.getByText(/Specific habits stick/).first()).toBeVisible();
   await expect(
     page.getByRole("status").filter({ hasText: /Specific habits stick/ }),
   ).toHaveCount(1);
-  await page.getByLabel("Name").fill("Practise guitar 20 min");
+  await page.getByLabel("Name", { exact: true }).fill("Practise guitar 20 min");
   await expect(
     page.getByTestId("coaching-hints").getByText(/Specific habits stick/),
   ).toHaveCount(0);
@@ -43,7 +43,7 @@ test("create, edit, reorder, archive and restore habits", async ({
   await page.getByRole("link", { name: "Add habit" }).click();
   const suggested = page.getByRole("list", { name: "Suggested for you" });
   await suggested.getByRole("button").first().click();
-  const picked = await page.getByLabel("Name").inputValue();
+  const picked = await page.getByLabel("Name", { exact: true }).inputValue();
   expect(picked.length).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Add habit" }).click();
   await expect(page).toHaveURL(/\/habits$/);
@@ -81,8 +81,10 @@ test("create, edit, reorder, archive and restore habits", async ({
   // Edit.
   await list.getByRole("link", { name: /Practise guitar 20 min/ }).click();
   await expect(page).toHaveURL(/\/habits\/[0-9a-f-]+\/edit$/);
-  await expect(page.getByLabel("Name")).toHaveValue("Practise guitar 20 min");
-  await page.getByLabel("Name").fill("Practise guitar 30 min");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+    "Practise guitar 20 min",
+  );
+  await page.getByLabel("Name", { exact: true }).fill("Practise guitar 30 min");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page).toHaveURL(/\/habits$/);
   await expect(list.getByRole("link").last()).toContainText(
