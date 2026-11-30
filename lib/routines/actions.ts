@@ -1,0 +1,131 @@
+"use server";
+
+import "server-only";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+import { DEADLOCK, RETRY_MESSAGE } from "@/lib/supabase/errors";
+import { getVerifiedUser } from "@/lib/supabase/session";
+import { routineIdSchema, routineSaveSchema } from "@/lib/validation/routine";
+
+/**
+ * Server Actions for routines (#121). Input is validated with the routine
+ * schemas and the session re-checked; save_routine and duplicate_routine
+ * stay authoritative (ownership, active habits, limits). Errors are mapped
+ * by SQLSTATE, never by message text.
+ */
+
+export type RoutineErrorCode =
+  "invalid" | "signed_out" | "not_found" | "at_cap" | "failed";
+
+export type RoutineResult<T = undefined> =
+  | { ok: true; data: T }
+  | { ok: false; code: RoutineErrorCode; error: string; field?: string };
+
+type PgError = { code?: string };
+
+const fail = (
+  code: RoutineErrorCode,
+  error: string,
+  field?: string,
+): { ok: false; code: RoutineErrorCode; error: string; field?: string } =>
+  field === undefined
+    ? { ok: false, code, error }
+    : { ok: false, code, error, field };
+
+function invalid(e: z.ZodError) {
+  const issue = e.issues[0];
+  const key = issue?.path[0];
+  return fail(
+    "invalid",
+    issue?.message ?? "Check the routine's details.",
+    typeof key === "string" ? key : undefined,
+  );
+}
+
+function fromDb(error: PgError) {
+  switch (error.code) {
+    case "QX301":
+      return fail(
+        "at_cap",
+        "You can have up to 10 routines. Delete one first.",
+      );
+    case "P0002":
+      return fail("not_found", "That routine doesn't exist any more.");
+    case "28000":
+      return fail("signed_out", "You're signed out.");
+    case "22023":
+      return fail(
+        "invalid",
+        "A step's habit was archived or changed. Refresh and try again.",
+        "steps",
+      );
+    case DEADLOCK:
+      return fail("failed", RETRY_MESSAGE);
+    default:
+      return fail("failed", "Couldn't save. Try again.");
+  }
+}
+
+function revalidateRoutines() {
+  revalidatePath("/today");
+  revalidatePath("/routines", "layout");
+}
+
+/** Create (id null) or replace a routine and its steps. */
+export async function saveRoutine(
+  id: string | null,
+  input: unknown,
+): Promise<RoutineResult<{ id: string }>> {
+  const routineId = id === null ? null : routineIdSchema.safeParse(id);
+  if (routineId && !routineId.success) {
+    return fail("not_found", "That routine doesn't exist any more.");
+  }
+  const parsed = routineSaveSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+
+  const s = await getVerifiedUser();
+  if (!s) return fail("signed_out", "You're signed out.");
+
+  const { data, error } = await s.supabase.rpc("save_routine", {
+    p_id: routineId?.data ?? undefined,
+    p_name: parsed.data.name,
+    p_icon: parsed.data.icon,
+    p_template_key: parsed.data.template_key ?? undefined,
+    p_steps: parsed.data.steps,
+  });
+  if (error) return fromDb(error);
+  revalidateRoutines();
+  return { ok: true, data: { id: data } };
+}
+
+export async function duplicateRoutine(
+  id: unknown,
+): Promise<RoutineResult<{ id: string }>> {
+  const parsed = routineIdSchema.safeParse(id);
+  if (!parsed.success) return fail("not_found", "That routine doesn't exist.");
+  const s = await getVerifiedUser();
+  if (!s) return fail("signed_out", "You're signed out.");
+  const { data, error } = await s.supabase.rpc("duplicate_routine", {
+    p_id: parsed.data,
+  });
+  if (error) return fromDb(error);
+  revalidateRoutines();
+  return { ok: true, data: { id: data } };
+}
+
+export async function deleteRoutine(id: unknown): Promise<RoutineResult> {
+  const parsed = routineIdSchema.safeParse(id);
+  if (!parsed.success) return fail("not_found", "That routine doesn't exist.");
+  const s = await getVerifiedUser();
+  if (!s) return fail("signed_out", "You're signed out.");
+  const { error } = await s.supabase
+    .from("routines")
+    .delete()
+    .eq("id", parsed.data)
+    .eq("user_id", s.userId);
+  if (error) return fromDb(error);
+  revalidateRoutines();
+  return { ok: true, data: undefined };
+}

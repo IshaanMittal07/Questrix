@@ -6,12 +6,18 @@ import { TodayView } from "@/components/today/TodayView";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { getMyProfile } from "@/lib/profile/queries";
+import { listRoutines } from "@/lib/routines/queries";
 import { getToday } from "@/lib/today/queries";
+import { getWeekStrip } from "@/lib/today/week-queries";
 
 export const metadata: Metadata = { title: "Today" };
 
 async function TodayContent() {
-  const [loaded, me] = await Promise.all([getToday(), getMyProfile()]);
+  const [loaded, me, routines] = await Promise.all([
+    getToday(),
+    getMyProfile(),
+    listRoutines(),
+  ]);
 
   if (!loaded.ok) {
     if (loaded.reason === "not_onboarded") {
@@ -35,9 +41,13 @@ async function TodayContent() {
     );
   }
 
+  const week = await getWeekStrip(loaded.today.local_date);
+
   return (
     <TodayView
       today={loaded.today}
+      routines={routines}
+      week={week}
       avatar={
         me ? (
           <Avatar

@@ -85,7 +85,7 @@ async function ProfileCard() {
         </Button>
       </Card>
 
-      <Card>
+      <Card id="activity" className="scroll-mt-4">
         <h2 className="mb-2 text-sm font-bold tracking-wider uppercase">
           Activity
         </h2>

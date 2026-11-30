@@ -1,0 +1,343 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useId, useState, useTransition } from "react";
+
+import { HabitIcon } from "@/components/icons/HabitIcon";
+import { IconPicker } from "@/components/icons/IconPicker";
+import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/cn";
+import { ICON_ART, type HabitIconKey } from "@/lib/habits/icon-art";
+import { saveRoutine } from "@/lib/routines/actions";
+import {
+  ROUTINE_TEMPLATES,
+  suggestSteps,
+  type RoutineTemplate,
+} from "@/lib/routines/templates";
+import { ROUTINE_LIMITS, type RoutineView } from "@/lib/routines/types";
+
+/** An active habit the user can add as a step. */
+export type StepChoice = {
+  id: string;
+  title: string;
+  icon: string;
+  category: string;
+  template_key: string | null;
+};
+
+type Step = { habitId: string; durationSeconds: number | null };
+
+const DURATIONS = [0, 60, 120, 300, 600, 900, 1200, 1500, 1800, 2700, 3600];
+const durationLabel = (s: number) => (s === 0 ? "No timer" : `${s / 60} min`);
+
+type Props = {
+  habits: StepChoice[];
+  initial?: RoutineView;
+};
+
+/**
+ * Create or edit a routine (#121): pick a template to start from (create
+ * only), name it, give it an icon, and order the steps from active habits.
+ * Templates only suggest existing habits; they never create habits.
+ * save_routine re-checks everything.
+ */
+export function RoutineForm({ habits, initial }: Props) {
+  const router = useRouter();
+  const id = useId();
+  const fid = (n: string) => `${id}-${n}`;
+  const [name, setName] = useState(initial?.name ?? "");
+  const [icon, setIcon] = useState<HabitIconKey>(initial?.icon ?? "sun");
+  const [templateKey, setTemplateKey] = useState<string | null>(
+    initial?.templateKey ?? null,
+  );
+  const [steps, setSteps] = useState<Step[]>(
+    initial?.steps.map((s) => ({
+      habitId: s.habitId,
+      durationSeconds: s.durationSeconds,
+    })) ?? [],
+  );
+  const [adding, setAdding] = useState("");
+  const [error, setError] = useState<{ message: string; field?: string }>();
+  const [notice, setNotice] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  const byId = new Map(habits.map((h) => [h.id, h]));
+  const available = habits.filter(
+    (h) => !steps.some((s) => s.habitId === h.id),
+  );
+  const full = steps.length >= ROUTINE_LIMITS.stepsMax;
+
+  function pickTemplate(t: RoutineTemplate) {
+    setTemplateKey(t.key);
+    setName(t.name);
+    setIcon(t.icon);
+    const suggested = suggestSteps(t, habits);
+    setSteps(
+      suggested.map((x) => ({
+        habitId: x.habit.id,
+        durationSeconds: x.durationSeconds,
+      })),
+    );
+    setError(undefined);
+    setNotice(
+      suggested.length > 0
+        ? `Filled in from ${t.name} with ${suggested.length} of your habits. Reorder or remove any.`
+        : `Filled in from ${t.name}. None of your habits match yet: add steps below, or add habits first.`,
+    );
+  }
+
+  function move(i: number, by: -1 | 1) {
+    setSteps((list) => {
+      const next = [...list];
+      const [s] = next.splice(i, 1);
+      next.splice(i + by, 0, s);
+      return next;
+    });
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (pending) return;
+    setError(undefined);
+    startTransition(async () => {
+      try {
+        const res = await saveRoutine(initial?.id ?? null, {
+          name,
+          icon,
+          template_key: templateKey,
+          steps: steps.map((s) => ({
+            habit_id: s.habitId,
+            duration_seconds: s.durationSeconds,
+          })),
+        });
+        if (res.ok) {
+          router.push("/today");
+          return;
+        }
+        setError({ message: res.error, field: res.field });
+        document
+          .getElementById(fid(res.field === "steps" ? "add" : "name"))
+          ?.focus();
+      } catch {
+        setError({ message: "Couldn't reach the server. Try again." });
+      }
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {initial ? null : (
+        <section
+          aria-labelledby={fid("templates")}
+          className="flex flex-col gap-2"
+        >
+          <h2 id={fid("templates")} className="text-base font-bold">
+            Start from a template
+          </h2>
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {ROUTINE_TEMPLATES.map((t) => (
+              <li key={t.key}>
+                <button
+                  type="button"
+                  onClick={() => pickTemplate(t)}
+                  aria-pressed={templateKey === t.key}
+                  className={cn(
+                    "bg-surface flex min-h-14 w-full items-center gap-3 rounded-2xl border px-3 py-2 text-left",
+                    templateKey === t.key ? "border-cyan" : "border-white/8",
+                  )}
+                >
+                  <HabitIcon icon={t.icon} size={36} />
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{t.name}</span>
+                    <span className="text-muted block text-sm">{t.blurb}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p role="status" aria-live="polite" className="text-muted text-sm">
+            {notice}
+          </p>
+        </section>
+      )}
+
+      <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+        <div className="flex flex-col gap-1">
+          <label htmlFor={fid("name")} className="text-sm font-semibold">
+            Name
+          </label>
+          <input
+            id={fid("name")}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={ROUTINE_LIMITS.nameMax * 2}
+            autoComplete="off"
+            placeholder="e.g. Morning reset"
+            aria-invalid={error?.field === "name" || undefined}
+            aria-describedby={
+              error?.field === "name" ? fid("error") : undefined
+            }
+            className="bg-surface-2 text-text min-h-12 w-full rounded-xl border border-white/10 px-3"
+          />
+        </div>
+
+        <IconPicker
+          id={fid("icon")}
+          value={icon}
+          onChange={setIcon}
+          category={ICON_ART[icon].category}
+        />
+
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-semibold">
+            Steps{" "}
+            <span className="text-muted font-normal">
+              · {steps.length} of {ROUTINE_LIMITS.stepsMax}
+            </span>
+          </legend>
+          {steps.length === 0 ? (
+            <p className="text-muted text-sm">
+              No steps yet. Add habits below, in the order you do them.
+            </p>
+          ) : (
+            <ol className="flex flex-col gap-2" data-testid="routine-steps">
+              {steps.map((s, i) => {
+                const h = byId.get(s.habitId);
+                const title = h?.title ?? "Archived habit";
+                return (
+                  <li
+                    key={s.habitId}
+                    className="bg-surface flex flex-wrap items-center gap-2 rounded-2xl border border-white/8 p-2"
+                  >
+                    <span className="text-muted w-5 text-center text-sm tabular-nums">
+                      {i + 1}
+                    </span>
+                    <HabitIcon icon={h?.icon} size={36} />
+                    <span className="min-w-0 flex-1 truncate">{title}</span>
+                    <label className="sr-only" htmlFor={fid(`dur-${i}`)}>
+                      Timer for {title}
+                    </label>
+                    <select
+                      id={fid(`dur-${i}`)}
+                      value={s.durationSeconds ?? 0}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        setSteps((list) =>
+                          list.map((x, j) =>
+                            j === i
+                              ? { ...x, durationSeconds: v === 0 ? null : v }
+                              : x,
+                          ),
+                        );
+                      }}
+                      className="bg-surface-2 min-h-11 rounded-xl border border-white/10 px-2 text-sm"
+                    >
+                      {DURATIONS.map((d) => (
+                        <option key={d} value={d}>
+                          {durationLabel(d)}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="flex">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Move ${title} up`}
+                        disabled={i === 0}
+                        onClick={() => move(i, -1)}
+                      >
+                        <span aria-hidden="true">↑</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Move ${title} down`}
+                        disabled={i === steps.length - 1}
+                        onClick={() => move(i, 1)}
+                      >
+                        <span aria-hidden="true">↓</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remove ${title}`}
+                        onClick={() =>
+                          setSteps((list) => list.filter((_, j) => j !== i))
+                        }
+                      >
+                        <span aria-hidden="true">✕</span>
+                      </Button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {habits.length === 0 ? (
+            <p className="text-muted text-sm">
+              You have no active habits.{" "}
+              <Link href="/habits/new" className="text-cyan underline">
+                Add a habit
+              </Link>{" "}
+              first.
+            </p>
+          ) : (
+            <div className="flex gap-2">
+              <label htmlFor={fid("add")} className="sr-only">
+                Habit to add
+              </label>
+              <select
+                id={fid("add")}
+                value={adding}
+                onChange={(e) => setAdding(e.target.value)}
+                disabled={full || available.length === 0}
+                className="bg-surface-2 min-h-11 min-w-0 flex-1 rounded-xl border border-white/10 px-2"
+              >
+                <option value="">
+                  {full
+                    ? "This routine is full"
+                    : available.length === 0
+                      ? "Every habit is a step"
+                      : "Choose a habit…"}
+                </option>
+                {available.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.title}
+                  </option>
+                ))}
+              </select>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={!adding || full}
+                onClick={() => {
+                  setSteps((list) => [
+                    ...list,
+                    { habitId: adding, durationSeconds: null },
+                  ]);
+                  setAdding("");
+                }}
+              >
+                Add step
+              </Button>
+            </div>
+          )}
+        </fieldset>
+
+        {error ? (
+          <p id={fid("error")} role="alert" className="text-danger text-sm">
+            {error.message}
+          </p>
+        ) : null}
+
+        <Button type="submit" size="lg" disabled={pending}>
+          {pending ? "Saving…" : initial ? "Save routine" : "Create routine"}
+        </Button>
+      </form>
+    </div>
+  );
+}
