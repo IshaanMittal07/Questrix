@@ -65,6 +65,7 @@ const today = {
       target: 1,
       done: 1,
       joined_late: false,
+      anytime: false,
       habit_streak: 1,
       completions: [completion],
     },

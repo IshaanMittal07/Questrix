@@ -58,6 +58,7 @@ const habit = (
   target: 1,
   done: 0,
   joined_late: false,
+  anytime: false,
   habit_streak: 0,
   completions: [],
   ...over,
@@ -293,7 +294,7 @@ describe("TodayView", () => {
       }),
     );
     expect(
-      screen.getByRole("heading", { name: "1 of 3 done" }),
+      screen.getByRole("heading", { name: "Scheduled · 1 of 3 done" }),
     ).toBeInTheDocument();
     const read = screen.getByRole("button", {
       name: "Read, done for today, 4 days streak",
@@ -333,7 +334,7 @@ describe("TodayView", () => {
     expect(
       screen.getByRole("button", { name: "Read, done for today" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "1 of 2 done" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Scheduled · 1 of 2 done" })).toBeVisible();
     expect(screen.getByTestId("balance")).toHaveTextContent("1,234 pts");
     // A pending completion can't be undone yet.
     expect(screen.queryByRole("button", { name: "Undo Read" })).toBeNull();

@@ -26,6 +26,8 @@ const habit = (id: string, title: string, over: Partial<Item> = {}): Item => ({
   target_per_day: 1,
   reminder_times: [],
   reminders_enabled: true,
+  kind: "scheduled",
+  is_public: false,
   ...over,
 });
 

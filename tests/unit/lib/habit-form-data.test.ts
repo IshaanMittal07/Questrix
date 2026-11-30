@@ -44,6 +44,8 @@ const habit = (id: string, over: Partial<Habit> = {}): Habit => ({
   target_per_day: 1,
   reminder_times: [],
   reminders_enabled: true,
+  kind: "scheduled",
+  is_public: false,
   sort_order: 0,
   template_key: null,
   archived_at: null,
@@ -84,6 +86,8 @@ describe("toFormValues", () => {
       target_per_day: 2,
       reminder_times: ["07:15", "21:30"],
       reminders_enabled: false,
+      kind: "scheduled",
+      is_public: false,
     });
   });
 
@@ -219,6 +223,8 @@ describe("toListItem", () => {
       target_per_day: 1,
       reminder_times: ["09:00:00"],
       reminders_enabled: true,
+      kind: "scheduled",
+      is_public: false,
     });
   });
 });

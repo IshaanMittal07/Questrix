@@ -29,6 +29,9 @@ const todayHabitSchema = z.object({
   // #82: joined today after the day's first snapshot (added, unarchived or
   // rescheduled); completing it doesn't count the day for the streak.
   joined_late: z.boolean(),
+  // #119: a checklist habit: never required, no streak, base points. The
+  // default keeps a response from before the migration parsing.
+  anytime: z.boolean().default(false),
   completions: z.array(completionSchema),
 });
 
@@ -69,6 +72,8 @@ export const completeEventSchema = z.object({
   points_capped: z.boolean().optional(),
   points_today: z.number().int().optional(),
   daily_points_cap: z.number().int().optional(),
+  // #119: a checklist habit's completion (base points, no streak change).
+  anytime: z.boolean().optional(),
   current_streak: z.number().int(),
   habit_streak: z.number().int(),
   milestone: z.number().int().nullable(),

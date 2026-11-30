@@ -23,6 +23,10 @@ import {
 
 const CONTROL_RE = /\p{Cc}/u;
 
+/** habits.kind (#119), as the CHECK allows. */
+export const HABIT_KINDS = ["scheduled", "anytime"] as const;
+export type HabitKind = (typeof HABIT_KINDS)[number];
+
 /** Postgres char_length counts code points, not UTF-16 units. */
 const codePoints = (s: string) => [...s].length;
 
@@ -114,6 +118,10 @@ const editableFields = {
     ),
   reminder_times: reminderTimesSchema,
   reminders_enabled: z.boolean(),
+  // #119: a checklist habit (any day, never required) or a scheduled one;
+  // and whether posts' weekly summary may name it.
+  kind: z.enum(HABIT_KINDS),
+  is_public: z.boolean(),
 };
 
 /**
@@ -138,6 +146,8 @@ export const habitCreateSchema = z.strictObject({
   target_per_day: editableFields.target_per_day.default(1),
   reminder_times: editableFields.reminder_times.default([]),
   reminders_enabled: editableFields.reminders_enabled.default(true),
+  kind: editableFields.kind.default("scheduled"),
+  is_public: editableFields.is_public.default(false),
   // Untrusted analytics only (DECISIONS § Phase 3).
   template_key: z
     .string()

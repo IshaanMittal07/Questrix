@@ -71,6 +71,8 @@ export function toFormValues(h: Habit): HabitFormValues {
     target_per_day: h.target_per_day,
     reminder_times: h.reminder_times.map((t) => t.slice(0, 5)),
     reminders_enabled: h.reminders_enabled,
+    kind: h.kind === "anytime" ? "anytime" : "scheduled",
+    is_public: h.is_public,
   };
 }
 
@@ -85,5 +87,7 @@ export function toListItem(h: Habit): HabitListItem {
     target_per_day: h.target_per_day,
     reminder_times: h.reminder_times,
     reminders_enabled: h.reminders_enabled,
+    kind: h.kind === "anytime" ? "anytime" : "scheduled",
+    is_public: h.is_public,
   };
 }

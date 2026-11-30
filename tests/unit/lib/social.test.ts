@@ -59,6 +59,7 @@ describe("parseFeed", () => {
       completions: 9,
       points: 120,
       level: 2,
+      habits: [],
     });
     expect(p.author.layers.outfit).toBe("/cosmetics/outfit/lab-coat.svg");
     expect(p.author.layers.accessory).toBeNull();

@@ -93,6 +93,8 @@ describe("HabitForm (create)", { timeout: 20_000 }, () => {
       target_per_day: 1,
       reminder_times: ["07:15"],
       reminders_enabled: true,
+      kind: "scheduled",
+      is_public: false,
       template_key: "stretch",
     });
     expect(push).toHaveBeenCalledWith("/habits");
@@ -136,6 +138,8 @@ describe("HabitForm (create)", { timeout: 20_000 }, () => {
       target_per_day: 2,
       reminder_times: ["09:00"],
       reminders_enabled: true,
+      kind: "scheduled",
+      is_public: false,
     });
   });
 
@@ -263,6 +267,8 @@ describe("HabitForm (edit)", { timeout: 20_000 }, () => {
     target_per_day: 1,
     reminder_times: ["21:00"],
     reminders_enabled: true,
+    kind: "scheduled" as const,
+    is_public: false,
   };
 
   it("pre-fills, hides templates and saves every field", async () => {
@@ -328,6 +334,8 @@ describe("HabitForm (field edge cases)", { timeout: 20_000 }, () => {
     target_per_day: 1,
     reminder_times: ["21:00"],
     reminders_enabled: true,
+    kind: "scheduled" as const,
+    is_public: false,
   };
   const editForm = (
     over: Partial<typeof editInitial> = {},

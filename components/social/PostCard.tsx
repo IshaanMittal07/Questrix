@@ -176,6 +176,32 @@ export function PostCard({
           ))}
         </dl>
       ) : null}
+      {/* #119: only habits the author made public; private ones only count
+          in the totals above. */}
+      {post.attachment && post.attachment.habits.length > 0 ? (
+        <ul
+          className="border-cyan/30 bg-surface-2 flex flex-col gap-1 rounded-xl border p-3 text-sm"
+          aria-label="Public habits this week"
+          data-testid="summary-habits"
+        >
+          {post.attachment.habits.map((h, i) => (
+            <li key={`${i}-${h.title}`} className="flex justify-between gap-2">
+              <span className="min-w-0 truncate">{h.title}</span>
+              <span className="text-muted shrink-0">
+                {h.daysDone}/7 days
+                {h.streak !== null && h.streak > 0 ? (
+                  <>
+                    {" · "}
+                    <span aria-hidden="true">🔥</span>
+                    {h.streak}
+                    <span className="sr-only"> day streak</span>
+                  </>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       <div className="flex gap-2">
         <Button

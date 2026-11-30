@@ -233,8 +233,14 @@ function Composer({ onPosted }: { onPosted: (p: FeedPost | null) => void }) {
             checked={attach}
             onChange={(e) => setAttach(e.target.checked)}
             className="size-5"
+            aria-describedby="attach-hint"
           />
-          Attach my weekly summary
+          <span>
+            Attach my weekly summary
+            <span id="attach-hint" className="text-muted block text-xs">
+              Names only habits you made public.
+            </span>
+          </span>
         </label>
         <Button type="submit" disabled={pending || !body.trim()}>
           Post
