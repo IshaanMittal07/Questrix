@@ -134,3 +134,57 @@ test("complete and undo a habit on iPhone 13", async ({ page }, testInfo) => {
     1,
   );
 });
+
+// #119: a checklist habit sits in its own section, pays base points and
+// never starts a streak; the habit list says it's a public checklist habit.
+test("complete a public checklist habit on iPhone 13", async ({
+  page,
+}, testInfo) => {
+  test.slow();
+  await signUpAndOnboard(page, testInfo);
+  await skipStarterHabits(page);
+
+  const TASK = "Tidy the desk";
+  await page.getByRole("link", { name: "Add a habit" }).first().tap();
+  await expect(page).toHaveURL(/\/habits\/new$/);
+  await page.getByLabel("Name", { exact: true }).fill(TASK);
+  // The radio itself is sr-only: tap its visible label, as a user would.
+  await page.getByText("Any day, no streak to keep").tap();
+  await expect(page.getByRole("radio", { name: /^Checklist/ })).toBeChecked();
+  // No days to pick for a checklist habit.
+  await expect(page.getByRole("button", { name: "Monday" })).toHaveCount(0);
+  await page.getByRole("checkbox", { name: /^Show on my posts/ }).check();
+  await page.getByRole("button", { name: "Add habit", exact: true }).tap();
+  await expect(page).toHaveURL(/\/habits$/);
+  await expect(
+    page
+      .getByRole("list", { name: "Your habits" })
+      .getByText("Checklist · Public", { exact: true }),
+  ).toBeVisible();
+
+  await openTab(page, "Today", /\/today$/);
+  const balance = page.getByTestId("balance").first();
+  const streak = page.getByTestId("streak").first();
+  await expect(
+    page.getByRole("heading", { name: "Checklist · 0 of 1 done" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Scheduled/ })).toHaveCount(
+    0,
+  );
+
+  await page
+    .getByRole("button", { name: `Complete ${TASK}, 0 of 1 done` })
+    .tap();
+  await expect(
+    page.getByRole("heading", { name: "Checklist · 1 of 1 done" }),
+  ).toBeVisible();
+  // Base points (medium), confirmed by the server; no streak from it.
+  await expect(balance).toHaveText("20 pts");
+  await expect(streak).toContainText("0 days");
+  await page.reload();
+  await expect(balance).toHaveText("20 pts");
+  await expect(streak).toContainText("0 days");
+  await expect(
+    page.getByRole("heading", { name: "Checklist · 1 of 1 done" }),
+  ).toBeVisible();
+});

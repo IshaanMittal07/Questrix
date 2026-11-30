@@ -290,6 +290,21 @@ describe("HabitList summaries and accents", () => {
       },
       "Weekdays · 3× a day · 08:00, 18:30",
     ],
+    // #119: a checklist habit says so instead of its (every-day) days.
+    [{ kind: "anytime" }, "Checklist"],
+    [{ kind: "anytime", days_of_week: [1] }, "Checklist"],
+    [{ kind: "anytime", target_per_day: 2 }, "Checklist · 2× a day"],
+    // #119: a public habit says so last; private says nothing.
+    [{ is_public: true }, "Every day · Public"],
+    [{ days_of_week: [0, 6], is_public: false }, "Weekends"],
+    [
+      {
+        kind: "anytime",
+        is_public: true,
+        reminder_times: ["07:15:00"],
+      },
+      "Checklist · 07:15 · Public",
+    ],
   ] satisfies Array<[Partial<Item>, string]>)(
     "summarises %j as %s",
     (over, text) => {
