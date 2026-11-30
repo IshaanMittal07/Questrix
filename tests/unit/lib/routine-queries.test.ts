@@ -184,11 +184,12 @@ describe("listRoutines", () => {
     expect(calls).toEqual([]);
   });
 
-  it("throws on a database error", async () => {
+  it("logs a database error and returns no routines, so Today still loads", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     result = { error: { message: "boom" } };
-    await expect(listRoutines()).rejects.toThrow(
-      "Couldn't load routines: boom",
-    );
+    expect(await listRoutines()).toEqual([]);
+    expect(log).toHaveBeenCalledWith("Couldn't load routines: boom");
+    log.mockRestore();
   });
 
   it("getRoutine finds one of the user's routines, else null", async () => {

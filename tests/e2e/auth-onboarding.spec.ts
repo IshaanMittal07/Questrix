@@ -144,7 +144,7 @@ test("sign up with an email code → pick a username → land on Today", async (
   await expect(page).toHaveURL(/\/today$/);
 
   // The two starter habits are on the habits list.
-  await page.getByRole("link", { name: "Habits" }).click();
+  await page.getByRole("link", { name: "Habits", exact: true }).click();
   await expect(
     page.getByRole("list", { name: "Your habits" }).getByRole("listitem"),
   ).toHaveCount(2);
