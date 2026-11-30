@@ -8,7 +8,7 @@ import {
 const row = (over: Partial<ReminderRow> = {}): ReminderRow => ({
   habit_id: "11111111-1111-1111-1111-111111111111",
   title: "Read",
-  icon: "📚",
+  icon: "book",
   category: "learning",
   points: 20,
   streak: 0,
@@ -29,11 +29,17 @@ describe("reminderMessage", () => {
     const m = reminderMessage(row(), () => 0);
     expect(m.url).toBe("/today?habit=11111111-1111-1111-1111-111111111111");
     expect(m.tag).toBe("habit-11111111-1111-1111-1111-111111111111");
-    expect(m.title).toBe("📚 Read");
+    // #121: the icon is an SVG key, so the title is the habit's alone.
+    expect(m.title).toBe("Read");
+    expect(m.title).not.toContain("book");
   });
 
-  it("uses the title alone when there's no icon", () => {
+  it("uses the title alone with no icon or an old emoji icon", () => {
     expect(reminderMessage(row({ icon: null }), () => 0).title).toBe("Read");
+    expect(
+      reminderMessage(row({ icon: String.fromCodePoint(0x1f4da) }), () => 0)
+        .title,
+    ).toBe("Read");
   });
 
   it("never claims a streak of 0 or 1, and names a live one", () => {

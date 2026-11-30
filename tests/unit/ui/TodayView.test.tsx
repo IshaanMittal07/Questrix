@@ -1,8 +1,17 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { ToastProvider } from "@/components/ui/Toast";
+import type { RoutineView } from "@/lib/routines/types";
 import type {
   CompleteEvent,
   Today,
@@ -10,12 +19,21 @@ import type {
   TodayHabit,
   UndoEvent,
 } from "@/lib/today/types";
+import { buildWeekStrip } from "@/lib/today/week";
 
 const completeHabit = vi.fn();
 const undoCompletion = vi.fn();
 vi.mock("@/lib/today/actions", () => ({
   completeHabit: (...a: unknown[]) => completeHabit(...a),
   undoCompletion: (...a: unknown[]) => undoCompletion(...a),
+}));
+
+// RoutinesSection's actions are server-only (#121).
+const duplicateRoutine = vi.fn();
+const deleteRoutine = vi.fn();
+vi.mock("@/lib/routines/actions", () => ({
+  duplicateRoutine: (...a: unknown[]) => duplicateRoutine(...a),
+  deleteRoutine: (...a: unknown[]) => deleteRoutine(...a),
 }));
 
 const refresh = vi.fn();
@@ -1421,5 +1439,168 @@ describe("TodayView deep link (?habit=<id>)", () => {
     expect(() => renderView(day())).not.toThrow();
     expect(document.activeElement).toBe(card("h2").querySelector("button"));
     if (mm) window.matchMedia = mm;
+  });
+});
+
+// #121: the week strip and routines on Today.
+describe("TodayView routines and week strip", () => {
+  beforeAll(() => {
+    const proto = HTMLDialogElement.prototype;
+    if (typeof proto.showModal !== "function") {
+      proto.showModal = function (this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+      };
+    }
+    if (typeof proto.close !== "function") {
+      proto.close = function (this: HTMLDialogElement) {
+        this.removeAttribute("open");
+        this.dispatchEvent(new Event("close"));
+      };
+    }
+  });
+
+  const routine: RoutineView = {
+    id: "r1",
+    name: "Morning",
+    icon: "sun",
+    templateKey: null,
+    steps: [
+      {
+        habitId: "h1",
+        title: "Read",
+        icon: "book",
+        kind: "scheduled",
+        targetPerDay: 1,
+        durationSeconds: null,
+      },
+      {
+        habitId: "h2",
+        title: "Drink water",
+        icon: "water",
+        kind: "scheduled",
+        targetPerDay: 3,
+        durationSeconds: null,
+      },
+    ],
+  };
+  const week = buildWeekStrip("2026-11-18", [
+    { local_date: "2026-11-17", completed_count: 2, counted_for_streak: true },
+  ]);
+
+  function renderFull(t: Today = day()) {
+    return render(
+      <ToastProvider>
+        <TodayView today={t} routines={[routine]} week={week} />
+      </ToastProvider>,
+    );
+  }
+
+  it("leaves both out when not given", () => {
+    renderView(day());
+    expect(screen.queryByTestId("week-strip")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Routines" })).toBeNull();
+  });
+
+  it("shows the week strip and the routines", () => {
+    renderFull();
+    const cells = within(screen.getByTestId("week-strip")).getAllByRole(
+      "listitem",
+    );
+    expect(cells).toHaveLength(14);
+    expect(cells[10]).toHaveAttribute("data-today");
+    expect(cells[9]).toHaveAttribute("data-state", "counted");
+    expect(
+      screen.getByRole("heading", { name: "Routines" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("article", { name: "Morning" }),
+    ).toBeInTheDocument();
+  });
+
+  it("starts a routine whose Done goes through completeHabit", async () => {
+    const user = userEvent.setup();
+    completeHabit.mockResolvedValue({
+      ok: true,
+      event: event({ points_awarded: 12, milestone: 7, milestone_points: 50 }),
+      today: day({
+        current_streak: 7,
+        habits: [
+          habit("h1", "Read", {
+            done: 1,
+            completions: [completion("c-new", 1)],
+          }),
+          habit("h2", "Drink water", { target: 3, habit_streak: 2 }),
+        ],
+      }),
+    });
+    renderFull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Start Morning" }));
+    const player = screen.getByRole("dialog", { name: "Morning" });
+    expect(player).toHaveTextContent("Step 1 of 2");
+
+    await user.click(
+      within(player).getByRole("button", { name: "Done: Read" }),
+    );
+    expect(completeHabit).toHaveBeenCalledTimes(1);
+    expect(completeHabit).toHaveBeenCalledWith("h1");
+    await waitFor(() => expect(player).toHaveTextContent("Step 2 of 2"));
+    // Today's own card and announcement reflect it too: one shared path.
+    expect(
+      within(card("h1")).getByRole("button", { name: /^Read, done for today/ }),
+    ).toBeInTheDocument();
+    expect(live()).toHaveTextContent(
+      "Read: 1 of 1 done. +12 points. 7-day streak. 7-day milestone, +50 bonus points!",
+    );
+
+    await user.click(within(player).getByRole("button", { name: "Skip" }));
+    expect(completeHabit).toHaveBeenCalledTimes(1);
+    const done = within(player).getByTestId("routine-finished");
+    expect(done).toHaveTextContent("+62");
+    expect(done).toHaveTextContent("Streak: 7 days");
+
+    await user.click(
+      within(player).getByRole("button", { name: "Back to Today" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("passes over a step whose habit is already done, without a call", async () => {
+    const user = userEvent.setup();
+    renderFull(
+      day({
+        habits: [
+          habit("h1", "Read", { done: 1, completions: [completion("c1", 1)] }),
+          habit("h2", "Drink water", { target: 3 }),
+        ],
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Start Morning" }));
+    const player = screen.getByRole("dialog", { name: "Morning" });
+    expect(player).toHaveTextContent("Already done today.");
+    await user.click(within(player).getByRole("button", { name: "Next" }));
+    expect(player).toHaveTextContent("Step 2 of 2");
+    expect(completeHabit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the step when completeHabit fails", async () => {
+    const user = userEvent.setup();
+    completeHabit.mockResolvedValue({
+      ok: false,
+      code: "failed",
+      error: "Couldn't save. Try again.",
+    });
+    renderFull();
+    await user.click(screen.getByRole("button", { name: "Start Morning" }));
+    const player = screen.getByRole("dialog", { name: "Morning" });
+    await user.click(
+      within(player).getByRole("button", { name: "Done: Read" }),
+    );
+    expect(
+      await within(player).findByText(
+        "That didn't save. Try again, or skip this step.",
+      ),
+    ).toBeInTheDocument();
+    expect(player).toHaveTextContent("Step 1 of 2");
   });
 });

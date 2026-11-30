@@ -31,8 +31,10 @@ const row = (over: Partial<ReminderRow> = {}): ReminderRow => ({
 
 describe("reminderMessage for every category", () => {
   for (const category of CATEGORIES) {
-    for (const icon of [null, "🧘"]) {
-      it(`${category}, icon ${icon ? "present" : "null"}`, () => {
+    // #121: icons are SVG keys now (old rows may still hold an emoji); the
+    // notification title is the habit's title alone either way.
+    for (const icon of [null, "lotus", "🧘"]) {
+      it(`${category}, icon ${icon ?? "null"}`, () => {
         const bodies = new Set<string>();
         for (const r of RANDOMS) {
           const m = reminderMessage(row({ category, icon }), () => r);
@@ -42,7 +44,7 @@ describe("reminderMessage for every category", () => {
             "title",
             "url",
           ]);
-          expect(m.title).toBe(icon ? `${icon} Stretch` : "Stretch");
+          expect(m.title).toBe("Stretch");
           expect(m.body).toContain("Stretch");
           expect(m.body).not.toContain("undefined");
           expect(m.body).not.toMatch(/×|\bx\d|\d+x\b/);
@@ -71,8 +73,10 @@ describe("reminderMessage for every category", () => {
     }
   });
 
-  it("treats an empty icon string as no icon", () => {
-    expect(reminderMessage(row({ icon: "" }), () => 0).title).toBe("Stretch");
+  it("never puts the icon in the title, whatever it holds", () => {
+    for (const icon of ["", "run", "<b>x</b>"]) {
+      expect(reminderMessage(row({ icon }), () => 0).title).toBe("Stretch");
+    }
   });
 
   it("url-encodes the habit id so it can't escape the query", () => {

@@ -42,7 +42,10 @@ test("create a habit from a template on iPhone 13", async ({
   // The template fills every field.
   const label = (name: string) => page.getByLabel(name, { exact: true });
   await expect(label("Name")).toHaveValue("Meditate 10 min");
-  await expect(label("Icon")).toHaveValue("🧘");
+  // #121: the template's icon key (lotus, labelled "Meditate") is picked.
+  await expect(
+    page.getByRole("radio", { name: "Meditate", exact: true }),
+  ).toBeChecked();
   await expect(label("Category")).toHaveValue("mind");
   await expect(page.getByRole("radio", { name: "Medium" })).toBeChecked();
   for (const day of [

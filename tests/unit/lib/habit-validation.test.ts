@@ -207,10 +207,47 @@ describe("habitCreateSchema", () => {
       title: "Read",
       category: "learning",
       description: `  ${ZWSP} `,
-      icon: "",
     });
     expect(out.description).toBeNull();
-    expect(out.icon).toBeNull();
+  });
+
+  // #121: icons are keys from the Questrix set, never free text or emoji.
+  it.each(["", "  ", "x".repeat(33), "Run", "run ", ch(0x1f4da), null])(
+    "refuses the icon %j",
+    (icon) => {
+      const r = habitCreateSchema.safeParse({
+        title: "Read",
+        category: "learning",
+        icon,
+      });
+      expect(r.success).toBe(false);
+      expect(r.error?.issues[0]).toMatchObject({
+        path: ["icon"],
+        message: "Pick an icon from the set",
+      });
+    },
+  );
+
+  it.each([
+    ["fitness", "run"],
+    ["health", "heart"],
+    ["mind", "lotus"],
+    ["learning", "book"],
+    ["career", "briefcase"],
+    ["self_care", "moon"],
+    ["nutrition", "salad"],
+    ["finance", "coin"],
+    ["social", "chat"],
+    ["other", "star"],
+  ])("gives a %s habit with no icon the %s icon", (category, icon) => {
+    expect(habitCreateSchema.parse({ title: "R", category }).icon).toBe(icon);
+  });
+
+  it("keeps a picked icon over the category default", () => {
+    expect(
+      habitCreateSchema.parse({ title: "R", category: "mind", icon: "water" })
+        .icon,
+    ).toBe("water");
   });
 
   it("rejects server-owned and unknown keys", () => {
@@ -243,6 +280,7 @@ describe("habitCreateSchema", () => {
     ["template_key", "a".repeat(41)],
     ["description", "x".repeat(281)],
     ["icon", "x".repeat(33)],
+    ["icon", "toString"],
   ])("rejects %s = %j", (key, value) => {
     expect(
       habitCreateSchema.safeParse({
@@ -259,7 +297,7 @@ describe("habitCreateSchema", () => {
       description: "Ten quiet minutes",
       category: "mind",
       difficulty: "easy",
-      icon: ch(0x1f9d8, 0x200d, 0x2640, 0xfe0f),
+      icon: "lotus",
       color: "violet",
       days_of_week: [6, 0],
       target_per_day: 2,
@@ -269,6 +307,7 @@ describe("habitCreateSchema", () => {
     });
     expect(parsed.days_of_week).toEqual([0, 6]);
     expect(parsed.reminder_times).toEqual(["07:00", "21:00"]);
+    expect(parsed.icon).toBe("lotus");
   });
 });
 
@@ -461,6 +500,8 @@ describe("habitCreateSchema output", () => {
     ).toStrictEqual({
       title: "Read",
       category: "learning",
+      // #121: the category's icon when none was picked.
+      icon: "book",
       difficulty: "medium",
       days_of_week: [0, 1, 2, 3, 4, 5, 6],
       target_per_day: 1,
@@ -516,12 +557,10 @@ describe("habitCreateSchema output", () => {
       title: "R",
       category: "mind",
       description: ch(0x1f4aa).repeat(280),
-      icon: ch(0x1f4aa).repeat(32),
       target_per_day: 5,
       template_key: "a".repeat(40),
     });
     expect([...(out.description ?? "")]).toHaveLength(280);
-    expect([...(out.icon ?? "")]).toHaveLength(32);
     expect(out.target_per_day).toBe(5);
   });
 
@@ -579,9 +618,13 @@ describe("habitUpdateSchema output", () => {
     });
   });
 
-  it("normalises blank icon to null and cleans description", () => {
-    expect(habitUpdateSchema.parse({ icon: `  ${ZWSP}` })).toStrictEqual({
-      icon: null,
+  it("refuses a blank or emoji icon, keeps a key, and cleans description", () => {
+    // #121: every habit has an icon; it can be changed, never cleared.
+    for (const icon of [`  ${ZWSP}`, "", null, ch(0x1f9d8)]) {
+      expect(habitUpdateSchema.safeParse({ icon }).success).toBe(false);
+    }
+    expect(habitUpdateSchema.parse({ icon: "plant" })).toStrictEqual({
+      icon: "plant",
     });
     expect(
       habitUpdateSchema.parse({ description: ` Hi${ZWSP} ` }),

@@ -122,15 +122,18 @@ describe("Switch", () => {
       <Switch
         id="w"
         label="Water"
-        icon="W"
+        icon="water"
         checked={false}
         onCheckedChange={vi.fn()}
       />,
     );
     const sw = screen.getByRole("switch", { name: "Water" });
-    expect(sw).toHaveTextContent(/^W\s*Water/);
-    const icon = container.querySelector('[aria-hidden="true"]');
-    expect(icon).toHaveTextContent("W");
+    // #121: a HabitIcon (SVG), not text, so the name is the label alone.
+    expect(sw).toHaveTextContent(/^Water$/);
+    const icon = container.querySelector("svg[data-icon]");
+    expect(icon).toHaveAttribute("data-icon", "water");
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    expect(sw).toContainElement(icon as HTMLElement);
     expect(icon).not.toContainElement(document.getElementById("w-label"));
   });
 

@@ -774,7 +774,12 @@ describe("runReminders payloads", () => {
       due_reminders: [
         {
           data: [
-            { ...reminder("h1"), icon: "📚", category: "learning", streak: 5 },
+            {
+              ...reminder("h1"),
+              icon: "book",
+              category: "learning",
+              streak: 5,
+            },
             { ...reminder("h 2/?&", [sub("s2")]), category: "unknown" },
           ],
         },

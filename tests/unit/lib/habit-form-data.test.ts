@@ -36,7 +36,7 @@ const habit = (id: string, over: Partial<Habit> = {}): Habit => ({
   id,
   title: `Habit ${id}`,
   description: null,
-  icon: null,
+  icon: "heart",
   category: "health",
   difficulty: "medium",
   color: null,
@@ -78,7 +78,8 @@ describe("toFormValues", () => {
     ).toEqual({
       title: "Read",
       description: "",
-      icon: "",
+      // #121: an icon key is kept as it is.
+      icon: "heart",
       category: "learning",
       difficulty: "hard",
       color: "violet",
@@ -95,14 +96,29 @@ describe("toFormValues", () => {
     const v = toFormValues(
       habit("a", {
         description: "Before bed",
-        icon: "📖",
+        icon: "book",
         reminder_times: ["09:00"],
       }),
     );
     expect(v.description).toBe("Before bed");
-    expect(v.icon).toBe("📖");
+    expect(v.icon).toBe("book");
     expect(v.reminder_times).toEqual(["09:00"]);
     expect(v.color).toBeNull();
+  });
+});
+
+describe("toFormValues icon (#121)", () => {
+  it.each([
+    ["an old emoji", String.fromCodePoint(0x1f4d6)],
+    ["an unknown word", "Run"],
+    ["an empty string", ""],
+  ])("turns %s into the category's default", (_, icon) => {
+    expect(toFormValues(habit("a", { icon, category: "mind" })).icon).toBe(
+      "lotus",
+    );
+    expect(toFormValues(habit("a", { icon, category: "learning" })).icon).toBe(
+      "book",
+    );
   });
 });
 
@@ -208,7 +224,7 @@ describe("coachingContext", () => {
 describe("toListItem", () => {
   it("sends only what the list renders to the client", () => {
     const h = habit("a", {
-      icon: "*",
+      icon: "book",
       color: "cyan",
       description: "private notes",
       template_key: "read",
@@ -217,7 +233,7 @@ describe("toListItem", () => {
     expect(toListItem(h)).toEqual({
       id: "a",
       title: "Habit a",
-      icon: "*",
+      icon: "book",
       color: "cyan",
       days_of_week: [0, 1, 2, 3, 4, 5, 6],
       target_per_day: 1,

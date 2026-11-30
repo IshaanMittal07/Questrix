@@ -21,9 +21,9 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"], channel },
-      // The iPhone-only acceptance specs (Phases 3 to 8).
+      // The iPhone-only acceptance specs (Phases 3 to 8, and routines #121).
       testIgnore:
-        /(^|[\/])(habit-template|today|notifications|shop|social|journey|account|offline)\.spec\.ts$/,
+        /(^|[\/])(habit-template|today|notifications|shop|social|journey|account|offline|routines)\.spec\.ts$/,
     },
     {
       name: "iphone-13",
