@@ -83,7 +83,8 @@ export function reminderMessage(
   // Only a live streak of 2+ is worth naming; 0 means "don't claim one".
   if (r.streak >= 2) body += ` Keep the ${r.streak}-day streak alive 🔥`;
   return {
-    title: r.icon ? `${r.icon} ${r.title}` : r.title,
+    // #121: icons are SVG keys now; a notification shows the title alone.
+    title: r.title,
     body,
     url: `/today?habit=${encodeURIComponent(r.habit_id)}`,
     tag: `habit-${r.habit_id}`,

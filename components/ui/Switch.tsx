@@ -1,5 +1,6 @@
 "use client";
 
+import { HabitIcon } from "@/components/icons/HabitIcon";
 import { useId } from "react";
 import { cn } from "@/lib/cn";
 
@@ -54,7 +55,13 @@ export function Switch({
     >
       <span className="min-w-0">
         <span className="block font-medium">
-          {icon ? <span aria-hidden="true">{icon} </span> : null}
+          {icon ? (
+            <HabitIcon
+              icon={icon}
+              size={24}
+              className="mr-1.5 inline-block align-middle"
+            />
+          ) : null}
           <span id={labelId}>{label}</span>
         </span>
         {description ? (

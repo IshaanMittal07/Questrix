@@ -648,7 +648,7 @@ export type Database = {
           days_of_week: number[];
           description: string | null;
           difficulty: Database["public"]["Enums"]["habit_difficulty"];
-          icon: string | null;
+          icon: string;
           id: string;
           is_public: boolean;
           kind: string;
@@ -669,7 +669,7 @@ export type Database = {
           days_of_week?: number[];
           description?: string | null;
           difficulty?: Database["public"]["Enums"]["habit_difficulty"];
-          icon?: string | null;
+          icon: string;
           id?: string;
           is_public?: boolean;
           kind?: string;
@@ -689,7 +689,7 @@ export type Database = {
           days_of_week?: number[];
           description?: string | null;
           difficulty?: Database["public"]["Enums"]["habit_difficulty"];
-          icon?: string | null;
+          icon?: string;
           id?: string;
           is_public?: boolean;
           kind?: string;
@@ -1202,6 +1202,102 @@ export type Database = {
           },
         ];
       };
+      routine_steps: {
+        Row: {
+          duration_seconds: number | null;
+          habit_id: string;
+          position: number;
+          routine_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          duration_seconds?: number | null;
+          habit_id: string;
+          position: number;
+          routine_id: string;
+          user_id: string;
+        };
+        Update: {
+          duration_seconds?: number | null;
+          habit_id?: string;
+          position?: number;
+          routine_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "routine_steps_habit_id_user_id_fkey";
+            columns: ["habit_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "habits";
+            referencedColumns: ["id", "user_id"];
+          },
+          {
+            foreignKeyName: "routine_steps_routine_id_user_id_fkey";
+            columns: ["routine_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "routines";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      routines: {
+        Row: {
+          created_at: string;
+          icon: string;
+          id: string;
+          name: string;
+          sort_order: number;
+          template_key: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          icon: string;
+          id?: string;
+          name: string;
+          sort_order?: number;
+          template_key?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          icon?: string;
+          id?: string;
+          name?: string;
+          sort_order?: number;
+          template_key?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "routines_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "leaderboard_weekly";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "routines_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "routines_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "public_profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       social_events: {
         Row: {
           created_at: string;
@@ -1491,6 +1587,7 @@ export type Database = {
           user_id: string;
         }[];
       };
+      duplicate_routine: { Args: { p_id: string }; Returns: string };
       economy_config_value_valid: {
         Args: { p_key: string; value: Json };
         Returns: boolean;
@@ -1520,6 +1617,18 @@ export type Database = {
       get_public_profile: { Args: { p_username: string }; Returns: Json };
       get_today: { Args: Record<PropertyKey, never>; Returns: Json };
       get_today_at: { Args: { p_now: string; p_uid: string }; Returns: Json };
+      habit_icon_default: {
+        Args: { p_category: Database["public"]["Enums"]["habit_category"] };
+        Returns: string;
+      };
+      habit_icon_keys: { Args: Record<PropertyKey, never>; Returns: string[] };
+      habit_icon_normalize: {
+        Args: {
+          p_category: Database["public"]["Enums"]["habit_category"];
+          p_icon: string;
+        };
+        Returns: string;
+      };
       habit_missed_days: {
         Args: {
           p_from: string;
@@ -1581,6 +1690,16 @@ export type Database = {
           p_endpoint: string;
           p_p256dh: string;
           p_user_agent?: string;
+        };
+        Returns: string;
+      };
+      save_routine: {
+        Args: {
+          p_icon: string;
+          p_id: string;
+          p_name: string;
+          p_steps: Json;
+          p_template_key: string;
         };
         Returns: string;
       };

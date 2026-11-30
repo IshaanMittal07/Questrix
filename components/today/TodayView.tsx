@@ -1,5 +1,6 @@
 "use client";
 
+import { HabitIcon } from "@/components/icons/HabitIcon";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -655,15 +656,16 @@ function HabitCard({
           done && "cursor-default",
         )}
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-full text-xl",
-            done ? "bg-success/20 qx-pop" : "bg-white/5",
-          )}
-        >
-          {done ? "✓" : (h.icon ?? "•")}
-        </span>
+        {done ? (
+          <span
+            aria-hidden="true"
+            className="bg-success/20 qx-pop grid size-10 shrink-0 place-items-center rounded-full text-xl"
+          >
+            ✓
+          </span>
+        ) : (
+          <HabitIcon icon={h.icon} size={40} className="shrink-0" />
+        )}
         <span className="min-w-0 flex-1">
           <span
             className={cn(

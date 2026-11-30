@@ -106,7 +106,7 @@ select is((select pg_temp.titles(j) from r where n = 'g1a'), array['B', 'A', 'D'
   'only today''s scheduled habits, in list order');
 select ok((select h ->> 'difficulty' = 'easy' and (h ->> 'target')::int = 3 and (h ->> 'done')::int = 0
                   and h -> 'completions' = '[]'::jsonb and (h ->> 'habit_streak')::int = 0
-                  and h -> 'icon' = 'null'::jsonb
+                  and h ->> 'icon' = 'salad'
            from r, pg_temp.habit(r.j, 'B') h where n = 'g1a'),
   'a habit reports its snapshotted difficulty and target, and no progress yet');
 select ok((select (j ->> 'current_streak')::int = 0 and not (j ->> 'counted_today')::boolean

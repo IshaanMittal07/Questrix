@@ -8,7 +8,6 @@
 export const HABIT_LIMITS = {
   titleMax: 60,
   descriptionMax: 280,
-  iconMax: 32,
   targetMax: 5,
   remindersMax: 5,
   activeMax: 20,

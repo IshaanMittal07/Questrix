@@ -10,6 +10,8 @@ import {
   useTransition,
 } from "react";
 
+import { HabitIcon } from "@/components/icons/HabitIcon";
+import { IconPicker } from "@/components/icons/IconPicker";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { createHabit, updateHabit } from "@/lib/habits/actions";
@@ -22,6 +24,11 @@ import {
   type HabitFormValues,
   type SuggestionView,
 } from "@/lib/habits/display";
+import {
+  CATEGORY_DEFAULT_ICON,
+  isHabitIconKey,
+  type HabitIconKey,
+} from "@/lib/habits/icon-art";
 import { HABIT_COLORS, HABIT_LIMITS } from "@/lib/habits/limits";
 import { coachingHints } from "@/lib/habits/suggestions";
 import {
@@ -47,8 +54,8 @@ const DAY_NAMES = [
   ["Fr", "Friday"],
   ["Sa", "Saturday"],
 ] as const;
-// Monday first, as in describeDays.
-const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+// Sunday first, as in describeDays and the week strip (#121).
+const DAY_ORDER = [0, 1, 2, 3, 4, 5, 6];
 
 /** Fields whose errors render next to them. */
 const INLINE_ERRORS = new Set([
@@ -62,7 +69,7 @@ const INLINE_ERRORS = new Set([
 const EMPTY: HabitFormValues = {
   title: "",
   description: "",
-  icon: "",
+  icon: CATEGORY_DEFAULT_ICON.health,
   category: "health",
   difficulty: "medium",
   color: null,
@@ -126,6 +133,8 @@ export function HabitForm(props: Props) {
     initial.reminder_times.map((time, key) => ({ key, time })),
   );
   const [templateKey, setTemplateKey] = useState<string | undefined>();
+  // Until the user picks an icon by hand, it follows the category (#121).
+  const [iconPicked, setIconPicked] = useState(props.mode === "edit");
   const [error, setError] = useState<{ message: string; field?: string }>();
   const [notice, setNotice] = useState("");
   const [hintAnnouncement, setHintAnnouncement] = useState("");
@@ -184,6 +193,7 @@ export function HabitForm(props: Props) {
       v.reminder_times.map((time) => ({ key: nextKey.current++, time })),
     );
     setTemplateKey(t.key);
+    setIconPicked(false);
     setError(undefined);
     setNotice(
       `Filled in from the ${t.title} template. Edit anything you like.`,
@@ -239,7 +249,7 @@ export function HabitForm(props: Props) {
     const fields = {
       title: values.title,
       description: values.description || null,
-      icon: values.icon || null,
+      icon: values.icon,
       category: values.category,
       difficulty: values.difficulty,
       color: values.color,
@@ -315,9 +325,7 @@ export function HabitForm(props: Props) {
                           : "border-white/8",
                       )}
                     >
-                      <span aria-hidden="true" className="text-xl">
-                        {t.icon}
-                      </span>
+                      <HabitIcon icon={t.icon} size={36} />
                       <span className="min-w-0 flex-1">
                         <span className="block font-semibold">
                           {t.title}
@@ -355,13 +363,13 @@ export function HabitForm(props: Props) {
                             type="button"
                             onClick={() => pick(t)}
                             className={cn(
-                              "bg-surface-2 min-h-11 rounded-full border px-3 text-sm",
+                              "bg-surface-2 inline-flex min-h-11 items-center gap-1.5 rounded-full border py-1 pr-3 pl-1 text-sm",
                               templateKey === t.key
                                 ? "border-cyan"
                                 : "border-white/10",
                             )}
                           >
-                            <span aria-hidden="true">{t.icon} </span>
+                            <HabitIcon icon={t.icon} size={28} />
                             {t.title}
                             {selected(t)}
                           </button>
@@ -425,39 +433,46 @@ export function HabitForm(props: Props) {
           {hintAnnouncement}
         </p>
 
-        <div className="grid grid-cols-[5rem_1fr] gap-3">
-          <div className="flex flex-col gap-1">
-            <label htmlFor={fid("icon")} className="text-sm font-semibold">
-              Icon
-            </label>
-            <input
-              id={fid("icon")}
-              value={values.icon}
-              onChange={(e) => set("icon", e.target.value)}
-              maxLength={HABIT_LIMITS.iconMax}
-              {...invalidProps("icon")}
-              className={cn(fieldClass, "text-center text-xl")}
-              placeholder="✨"
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor={fid("category")} className="text-sm font-semibold">
-              Category
-            </label>
-            <select
-              id={fid("category")}
-              value={values.category}
-              onChange={(e) => set("category", e.target.value as HabitCategory)}
-              className={fieldClass}
-            >
-              {(Object.keys(CATEGORY_LABELS) as HabitCategory[]).map((c) => (
-                <option key={c} value={c}>
-                  {CATEGORY_LABELS[c]}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor={fid("category")} className="text-sm font-semibold">
+            Category
+          </label>
+          <select
+            id={fid("category")}
+            value={values.category}
+            onChange={(e) => {
+              const category = e.target.value as HabitCategory;
+              setValues((v) => ({
+                ...v,
+                category,
+                ...(!iconPicked && { icon: CATEGORY_DEFAULT_ICON[category] }),
+              }));
+            }}
+            className={fieldClass}
+          >
+            {(Object.keys(CATEGORY_LABELS) as HabitCategory[]).map((c) => (
+              <option key={c} value={c}>
+                {CATEGORY_LABELS[c]}
+              </option>
+            ))}
+          </select>
         </div>
+
+        <IconPicker
+          id={fid("icon")}
+          value={
+            isHabitIconKey(values.icon)
+              ? values.icon
+              : CATEGORY_DEFAULT_ICON[values.category]
+          }
+          onChange={(icon: HabitIconKey) => {
+            setIconPicked(true);
+            set("icon", icon);
+          }}
+          category={values.category}
+          invalid={error?.field === "icon"}
+          describedBy={error?.field === "icon" ? fid("icon-error") : undefined}
+        />
         {errorFor("icon")}
 
         <fieldset className="flex flex-col gap-2">

@@ -20,7 +20,7 @@ const todayHabitSchema = z.object({
   id: z.string(),
   title: z.string(),
   category: z.string(),
-  icon: z.string().nullable(),
+  icon: z.string().nullable().catch(null),
   color: z.string().nullable(),
   difficulty: z.string(),
   target: z.number().int(),

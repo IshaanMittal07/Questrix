@@ -1,5 +1,6 @@
 "use client";
 
+import { HabitIcon } from "@/components/icons/HabitIcon";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -217,9 +218,7 @@ export function HabitList({
                     "border-l-white/10",
                 )}
               >
-                <span aria-hidden="true" className="w-7 text-center text-xl">
-                  {h.icon ?? "•"}
-                </span>
+                <HabitIcon icon={h.icon} size={40} className="shrink-0" />
                 <div className="min-w-0 flex-1">
                   <Link
                     href={`/habits/${h.id}/edit`}
@@ -276,9 +275,7 @@ export function HabitList({
             {archived.map((h) => (
               <li key={h.id}>
                 <Card className="flex items-center gap-3 py-3 opacity-80">
-                  <span aria-hidden="true" className="w-7 text-center text-xl">
-                    {h.icon ?? "•"}
-                  </span>
+                  <HabitIcon icon={h.icon} size={36} className="shrink-0" />
                   <span className="min-w-0 flex-1 truncate">{h.title}</span>
                   <Button
                     variant="secondary"
