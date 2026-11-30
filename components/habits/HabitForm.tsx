@@ -657,7 +657,7 @@ export function HabitForm(props: Props) {
             <span className="font-semibold">Show on my posts</span>
             <span id={fid("public-hint")} className="text-muted block text-xs">
               Off keeps it private: your weekly summary counts it but never
-              names it.
+              names it. Posts you already made don&apos;t change.
             </span>
           </span>
         </label>

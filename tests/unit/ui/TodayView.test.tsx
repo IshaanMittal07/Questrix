@@ -489,6 +489,33 @@ describe("TodayView", () => {
     expect(screen.queryByText(/×1\.20/)).toBeNull();
   });
 
+  it("never promises streak credit for a capped checklist completion", async () => {
+    const user = userEvent.setup();
+    completeHabit.mockResolvedValue({
+      ok: true,
+      event: event({
+        anytime: true,
+        points_awarded: 5,
+        points_capped: true,
+        points_today: 200,
+        daily_points_cap: 200,
+      }),
+      today: day({ points_today: 200, daily_points_cap: 200 }),
+    });
+    renderView(day());
+    await user.click(
+      screen.getByRole("button", { name: "Complete Read, 0 of 1 done" }),
+    );
+    expect(
+      await screen.findByText("Completions still count as done."),
+    ).toBeInTheDocument();
+    expect(live()).toHaveTextContent("Daily points cap reached (200).");
+    expect(live()).not.toHaveTextContent("Your streak still counts");
+    expect(
+      screen.queryByText("Completions still build your streak."),
+    ).toBeNull();
+  });
+
   it("refreshes when the action returns no snapshot", async () => {
     const user = userEvent.setup();
     completeHabit.mockResolvedValue({ ok: true, event: event(), today: null });

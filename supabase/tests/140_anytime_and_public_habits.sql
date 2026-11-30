@@ -4,7 +4,7 @@
 -- missed day. is_public decides which habits the weekly summary card names.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(37);
 
 create function pg_temp.t(k int, m numeric default 0) returns timestamptz language sql as $$
   select (date_trunc('day', now() at time zone 'UTC') at time zone 'UTC')
@@ -181,6 +181,49 @@ select set_config('request.jwt.claims', '', true);
 select ok((select position('Walk' in p.attachment::text) = 0 and position('Journal' in p.attachment::text) > 0
            from public.posts p where p.author_id = '80000001-0000-0000-0000-000000000000'),
   'a post''s summary names the public habit and not the private one');
+
+-- ── Review fixes ─────────────────────────────────────────────────────────────
+-- D: a public habit whose title fails the word filter, and a habit that
+-- spends two days as a checklist habit and comes back.
+insert into auth.users (id, email) values ('80000004-0000-0000-0000-000000000000', 'any4@example.com');
+insert into public.habits (id, user_id, title, category, difficulty, days_of_week, target_per_day, kind, is_public, created_at) values
+  ('8d000000-0000-0000-0000-000000000001', '80000004-0000-0000-0000-000000000000',
+   'Shitty run', 'fitness', 'easy', '{0,1,2,3,4,5,6}', 1, 'scheduled', true, now() - interval '30 days'),
+  ('8d000000-0000-0000-0000-000000000002', '80000004-0000-0000-0000-000000000000',
+   'Read', 'learning', 'easy', '{0,1,2,3,4,5,6}', 1, 'scheduled', true, now() - interval '30 days');
+update public.profiles set onboarded_at = now() - interval '30 days' where id = '80000004-0000-0000-0000-000000000000';
+select ok((select position('Shitty' in j::text) = 0 and position('Read' in j::text) > 0
+           from (select public.weekly_summary('80000004-0000-0000-0000-000000000000') as j) w),
+  'a public habit whose title fails the word filter isn''t named');
+
+select pg_temp.done('80000004-0000-0000-0000-000000000000', '8d000000-0000-0000-0000-000000000002', 0);
+update public.habits set kind = 'anytime' where id = '8d000000-0000-0000-0000-000000000002';
+select public.get_today_at('80000004-0000-0000-0000-000000000000', pg_temp.t(2));
+update public.habits set kind = 'scheduled' where id = '8d000000-0000-0000-0000-000000000002';
+select is((pg_temp.done('80000004-0000-0000-0000-000000000000', '8d000000-0000-0000-0000-000000000002', 3) ->> 'habit_streak')::int, 2,
+  'days spent as a checklist habit are rest days for its own streak, not missed ones');
+
+select ok(not has_function_privilege('authenticated', 'public.weekly_summary(uuid)', 'execute'),
+  'weekly_summary is still reached only through create_post');
+
+-- Another user can't flip someone's habit public or change its kind.
+select set_config('request.jwt.claims', '{"sub":"80000003-0000-0000-0000-000000000000","role":"authenticated"}', true);
+select set_config('role', 'authenticated', true);
+update public.habits set is_public = true, kind = 'anytime' where id = '8a000000-0000-0000-0000-000000000001';
+select set_config('role', 'postgres', true);
+select set_config('request.jwt.claims', '', true);
+select ok((select not is_public and kind = 'scheduled' from public.habits where id = '8a000000-0000-0000-0000-000000000001'),
+  'RLS: another user can''t change kind or is_public');
+
+-- One snapshot cap for the whole day, scheduled and anytime together.
+update public.economy_config set value = '1' where key = 'schedule_max_habits';
+insert into auth.users (id, email) values ('80000005-0000-0000-0000-000000000000', 'any5@example.com');
+insert into public.habits (user_id, title, category, difficulty, days_of_week, target_per_day, kind, created_at) values
+  ('80000005-0000-0000-0000-000000000000', 'One', 'fitness', 'easy', '{0,1,2,3,4,5,6}', 1, 'scheduled', now() - interval '30 days'),
+  ('80000005-0000-0000-0000-000000000000', 'Two', 'fitness', 'easy', '{0,1,2,3,4,5,6}', 1, 'anytime', now() - interval '30 days');
+update public.profiles set onboarded_at = now() - interval '2 days' where id = '80000005-0000-0000-0000-000000000000';
+select is((select jsonb_array_length(public.get_today_at('80000005-0000-0000-0000-000000000000', now()) -> 'habits')), 1,
+  'schedule_max_habits caps scheduled and anytime habits together');
 
 select * from finish();
 rollback;

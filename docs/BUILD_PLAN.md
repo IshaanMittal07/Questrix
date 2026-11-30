@@ -247,6 +247,8 @@ Column privileges: `revoke update on profiles from anon, authenticated; grant up
 | icon | text | emoji or icon key |
 | color | text | one of the token names |
 | days_of_week | smallint[] not null default '{0,1,2,3,4,5,6}' | 0 = Sunday … 6 = Saturday, matches JS `getDay()` and Postgres `extract(dow)` |
+| kind | text not null default 'scheduled' | `scheduled` or `anytime` (checklist: every day, never required, base points only; #119, DECISIONS H14) |
+| is_public | boolean not null default false | named on the author's weekly summary posts (#119) |
 | target_per_day | smallint not null default 1 check (1..5) | e.g., supplements twice a day = 2 |
 | reminder_times | time[] not null default '{}' | local times, max 5 |
 | reminders_enabled | bool not null default true | |
@@ -255,10 +257,10 @@ Column privileges: `revoke update on profiles from anon, authenticated; grant up
 | archived_at | timestamptz | soft delete; archived habits aren't scheduled. Set only via the `archive_habit(p_habit_id)` RPC. |
 | created_at | timestamptz default now() | |
 Index: `(user_id) where archived_at is null`. Limit: max 20 active habits per user (enforced in the insert trigger).
-Column privileges: clients may insert/update only `title, description, category, difficulty, icon, color, days_of_week, target_per_day, reminder_times, reminders_enabled, template_key, sort_order` — never `user_id` (set by a default of `auth.uid()`), `archived_at` or `created_at`.
+Column privileges: clients may insert/update only `title, description, category, difficulty, icon, color, days_of_week, target_per_day, reminder_times, reminders_enabled, template_key, sort_order, kind, is_public` — never `user_id` (set by a default of `auth.uid()`), `archived_at` or `created_at`.
 
 **daily_schedule** (server-maintained snapshot, the anti-cheat source for rest days)
-`(user_id, local_date)` PK, `scheduled_count int not null`, plus a per-habit child table `daily_schedule_habits(user_id, local_date, habit_id, difficulty, target_per_day)` (DECISIONS § Phase 4, D1). Written once per user per local day — by the first `get_today()`/`complete_habit()` call of that day or before any habit/timezone edit, filling up to 7 missing past days lazily (no nightly job; D2) — from the habits active at that moment. **Never** recomputed for past days, so editing a habit's `days_of_week` or archiving it can't turn a missed day into a rest day retroactively. No client write access.
+`(user_id, local_date)` PK, `scheduled_count int not null`, plus a per-habit child table `daily_schedule_habits(user_id, local_date, habit_id, difficulty, target_per_day, initial, anytime)` (DECISIONS § Phase 4, D1). Written once per user per local day — by the first `get_today()`/`complete_habit()` call of that day or before any habit/timezone edit, filling up to 7 missing past days lazily (no nightly job; D2) — from the habits active at that moment. **Never** recomputed for past days, so editing a habit's `days_of_week` or archiving it can't turn a missed day into a rest day retroactively. No client write access.
 
 **habit_completions**
 | column | type | notes |
@@ -339,7 +341,7 @@ No update/delete grants for anyone except the service role.
 | id | uuid PK |
 | author_id | uuid, index `(author_id, created_at desc)` |
 | body | text check (char_length between 1 and 1000) |
-| attachment | jsonb | stats-card snapshot, e.g., `{"type":"weekly_summary","streak":12,"completions":31,"points":640}` — **generated server-side** by `create_post()`, never trusted from the client |
+| attachment | jsonb | stats-card snapshot, e.g., `{"type":"weekly_summary","streak":12,"completions":31,"points":640,"habits":[{"title":"Read","anytime":false,"days_done":5,"streak":9}]}` (`habits`: public habits only, at most 10, #119) — **generated server-side** by `create_post()`, never trusted from the client |
 | like_count, comment_count | int default 0 | maintained by triggers |
 | created_at | timestamptz, index `(created_at desc, id desc)` |
 | deleted_at | timestamptz |

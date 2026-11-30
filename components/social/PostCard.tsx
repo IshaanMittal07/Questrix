@@ -188,7 +188,8 @@ export function PostCard({
             <li key={`${i}-${h.title}`} className="flex justify-between gap-2">
               <span className="min-w-0 truncate">{h.title}</span>
               <span className="text-muted shrink-0">
-                {h.daysDone}/7 days
+                <span aria-hidden="true">{h.daysDone}/7 days</span>
+                <span className="sr-only">{h.daysDone} of 7 days</span>
                 {h.streak !== null && h.streak > 0 ? (
                   <>
                     {" · "}

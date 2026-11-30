@@ -138,7 +138,8 @@ begin
       and (h.archived_at is null or public.local_date_in(v_tz, h.archived_at) >= v_day)
       and h.kind = 'anytime'
     order by h.sort_order, h.created_at, h.id
-    limit v_max;
+    -- One cap for the whole day, as snapshot_add_habit counts it.
+    limit greatest(v_max - v_count, 0);
 
     update public.daily_schedule s
        set scheduled_count = v_count
@@ -953,8 +954,32 @@ as $$
              order by h.sort_order, h.created_at, h.id), '[]'::jsonb)
       from (select * from public.habits h0
             where h0.user_id = p.id and h0.is_public and h0.archived_at is null
+              -- Titles were private until #119: a post names one only if it
+              -- passes the same word filter as the post body.
+              and public.text_is_clean(h0.title)
             order by h0.sort_order, h0.created_at, h0.id
             limit 10) h
       left join public.habit_streaks hs on hs.habit_id = h.id))
   from public.profiles p where p.id = p_uid;
+$$;
+
+/**
+ * #119: a day a habit spent as a checklist (anytime) habit is a rest day for
+ * its own streak, not a missed one, so switching scheduled -> checklist ->
+ * scheduled keeps the habit streak. Days with no snapshot still fail closed.
+ */
+create or replace function public.habit_missed_days(p_uid uuid, p_habit_id uuid, p_from date, p_to date)
+returns int
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select count(*)::int
+  from generate_series(1, p_to - p_from - 1) as g(i)
+  left join public.daily_schedule s
+    on s.user_id = p_uid and s.local_date = p_from + g.i
+  left join public.daily_schedule_habits sh
+    on sh.user_id = p_uid and sh.local_date = s.local_date and sh.habit_id = p_habit_id
+  where s.local_date is null or (sh.habit_id is not null and not sh.anytime);
 $$;
