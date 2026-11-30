@@ -204,6 +204,21 @@ describe("StarterHabitsForm", { timeout: 20_000 }, () => {
     expect(box).toHaveAccessibleDescription("Health");
   });
 
+  // #121: each template shows its icon as a decorative SVG, never the key.
+  it("draws each template's icon, hidden, with no raw key text", () => {
+    render(<StarterHabitsForm suggestions={suggestions} />);
+    for (const t of HABIT_TEMPLATES) {
+      const box = screen.getByRole("checkbox", { name: t.title });
+      const row = box.closest("label") ?? box.parentElement!;
+      const svg = row.querySelector("svg[data-icon]");
+      expect(svg, t.key).toHaveAttribute("data-icon", t.icon);
+      expect(svg).toHaveAttribute("aria-hidden", "true");
+      expect(box).toHaveAccessibleName(t.title);
+      // The old markup printed the icon as its own text; a key never shows.
+      expect(within(row).queryByText(t.icon, { exact: true })).toBeNull();
+    }
+  });
+
   it("stays on the page with a message when the action throws", async () => {
     const user = userEvent.setup();
     addStarterHabits.mockRejectedValue(new Error("network"));

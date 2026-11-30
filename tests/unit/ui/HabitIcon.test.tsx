@@ -147,6 +147,28 @@ describe("IconPicker", () => {
     expect(screen.getByRole("radio", { name: "Water" })).toBeChecked();
   });
 
+  it("decides All icons' open state once: later picks don't collapse it", async () => {
+    const user = userEvent.setup();
+    render(<Harness initial="water" category="mind" />);
+    const details = screen.getByText("All icons").closest("details")!;
+    // A pick in the category, then back out: it stays open throughout.
+    await user.click(screen.getByRole("radio", { name: "Meditate" }));
+    expect(screen.getByRole("radio", { name: "Meditate" })).toBeChecked();
+    expect(details).toHaveAttribute("open");
+    await user.click(screen.getByRole("radio", { name: "Money" }));
+    expect(details).toHaveAttribute("open");
+  });
+
+  it("doesn't open All icons for a later pick elsewhere", async () => {
+    const user = userEvent.setup();
+    render(<Harness initial="lotus" category="mind" />);
+    const details = screen.getByText("All icons").closest("details")!;
+    await user.click(screen.getByRole("radio", { name: "Water" }));
+    expect(screen.getByRole("radio", { name: "Water" })).toBeChecked();
+    // Only the user's own toggle opens it after mount.
+    expect(details).not.toHaveAttribute("open");
+  });
+
   it("names the picked icon in the legend and reports changes", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
@@ -176,7 +198,16 @@ describe("IconPicker", () => {
       </>,
     );
     const group = screen.getByRole("group", { name: /^Icon/ });
-    expect(group).toHaveAttribute("aria-invalid", "true");
+    // Not aria-invalid: unsupported on role=group.
+    expect(group).toHaveAttribute("data-invalid", "true");
+    expect(group).not.toHaveAttribute("aria-invalid");
     expect(group).toHaveAccessibleDescription("Pick an icon from the set");
+  });
+
+  it("is neither invalid nor described by default", () => {
+    render(<Harness initial="run" category="fitness" />);
+    const group = screen.getByRole("group", { name: /^Icon/ });
+    expect(group).not.toHaveAttribute("data-invalid");
+    expect(group).not.toHaveAttribute("aria-describedby");
   });
 });

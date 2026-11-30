@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 
+import { HabitIcon } from "@/components/icons/HabitIcon";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { addStarterHabits } from "@/lib/habits/actions";
@@ -101,9 +102,7 @@ export function StarterHabitsForm({
             }}
             className="accent-cyan size-5 shrink-0"
           />
-          <span aria-hidden="true" className="text-xl">
-            {t.icon}
-          </span>
+          <HabitIcon icon={t.icon} size={36} className="shrink-0" />
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">{t.title}</span>
             {/* Visible, but outside the accessible name (aria-hidden here,

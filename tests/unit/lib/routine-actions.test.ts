@@ -98,11 +98,19 @@ const SQLSTATES: Array<[string, Record<string, unknown>]> = [
   ],
   ["28000", { code: "signed_out", error: "You're signed out." }],
   [
-    "22023",
+    "QX302",
     {
       code: "invalid",
       error: "A step's habit was archived or changed. Refresh and try again.",
       field: "steps",
+    },
+  ],
+  ["22023", { code: "invalid", error: "Check the routine's details." }],
+  [
+    "QX001",
+    {
+      code: "rate_limited",
+      error: "Too many routine changes. Try again in an hour.",
     },
   ],
   [
@@ -180,6 +188,33 @@ describe("saveRoutine", () => {
     expect(calls).toEqual([]);
   });
 
+  it("refuses a template key that isn't a routine template, before any call", async () => {
+    for (const template_key of ["nope", "drink_water", "morning_2"]) {
+      expect(await saveRoutine(null, { ...valid, template_key })).toEqual({
+        ok: false,
+        code: "invalid",
+        error: "Unknown template.",
+      });
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("accepts every routine template key", async () => {
+    for (const template_key of [
+      "morning",
+      "workout",
+      "evening",
+      "study",
+      "focus",
+    ]) {
+      results = [{ data: NEW }];
+      expect(await saveRoutine(null, { ...valid, template_key })).toMatchObject(
+        { ok: true },
+      );
+      expect(calls.at(-1)?.[2]).toMatchObject({ p_template_key: template_key });
+    }
+  });
+
   it("is signed_out with no session", async () => {
     userId = null;
     expect(await saveRoutine(null, valid)).toEqual({
@@ -229,17 +264,31 @@ describe("duplicateRoutine", () => {
 
 describe("deleteRoutine", () => {
   it("deletes the caller's routine by id and user", async () => {
-    results = [{}];
+    results = [{ data: [{ id: ID }] }];
     expect(await deleteRoutine(ID)).toEqual({ ok: true, data: undefined });
     expect(calls).toEqual([
       ["from", "routines"],
       ["delete"],
       ["eq", "id", ID],
       ["eq", "user_id", "u1"],
+      ["select", "id"],
     ]);
     expect(revalidatePath).toHaveBeenCalledWith("/today");
     expect(revalidatePath).toHaveBeenCalledWith("/routines", "layout");
   });
+
+  it.each([[[]], [null]])(
+    "is not_found when no row was deleted (%j: gone, or another user's)",
+    async (data) => {
+      results = [{ data }];
+      expect(await deleteRoutine(ID)).toEqual({
+        ok: false,
+        code: "not_found",
+        error: "That routine doesn't exist any more.",
+      });
+      expect(revalidatePath).not.toHaveBeenCalled();
+    },
+  );
 
   it("refuses a bad id without a call", async () => {
     expect(await deleteRoutine("x")).toMatchObject({ code: "not_found" });

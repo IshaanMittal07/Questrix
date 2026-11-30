@@ -1603,4 +1603,94 @@ describe("TodayView routines and week strip", () => {
     ).toBeInTheDocument();
     expect(player).toHaveTextContent("Step 1 of 2");
   });
+
+  describe("today's cell follows the live day", () => {
+    const todayState = () =>
+      within(screen.getByTestId("week-strip"))
+        .getAllByRole("listitem")
+        .find((li) => li.hasAttribute("data-today"))!
+        .getAttribute("data-state");
+    const renderWith = (t: Today, w = week) =>
+      render(
+        <ToastProvider>
+          <TodayView today={t} week={w} />
+        </ToastProvider>,
+      );
+
+    it("empties today's cell when undo removes the day's only completion", async () => {
+      const user = userEvent.setup();
+      // The server's strip (rendered before the undo) says counted.
+      const served = buildWeekStrip("2026-11-18", [
+        {
+          local_date: "2026-11-17",
+          completed_count: 2,
+          counted_for_streak: true,
+        },
+        {
+          local_date: "2026-11-18",
+          completed_count: 1,
+          counted_for_streak: true,
+        },
+      ]);
+      undoCompletion.mockResolvedValue({
+        ok: true,
+        event: undoEvent(),
+        today: day({ counted_today: false, habits: [habit("h1", "Read")] }),
+      });
+      renderWith(
+        day({
+          counted_today: true,
+          habits: [
+            habit("h1", "Read", {
+              done: 1,
+              completions: [completion("c1", 1)],
+            }),
+          ],
+        }),
+        served,
+      );
+      expect(todayState()).toBe("counted");
+      await user.click(screen.getByRole("button", { name: "Undo Read" }));
+      await waitFor(() => expect(todayState()).toBe("none"));
+      // Past days keep the server's state.
+      const cells = within(screen.getByTestId("week-strip")).getAllByRole(
+        "listitem",
+      );
+      expect(cells[9]).toHaveAttribute("data-state", "counted");
+    });
+
+    it("shows a completion as active, then counted, without a reload", () => {
+      const { unmount } = renderWith(
+        day({ habits: [habit("h1", "Read", { done: 1 }), habit("h2", "W")] }),
+      );
+      expect(todayState()).toBe("active");
+      unmount();
+      renderWith(
+        day({
+          counted_today: true,
+          habits: [habit("h1", "Read", { done: 1 })],
+        }),
+      );
+      expect(todayState()).toBe("counted");
+    });
+
+    it("matches today by the live local date, not the strip's own flag", () => {
+      // A strip built for the 17th while the live day is the 18th.
+      const stale = buildWeekStrip("2026-11-17", [
+        {
+          local_date: "2026-11-17",
+          completed_count: 0,
+          counted_for_streak: false,
+        },
+      ]);
+      renderWith(day({ counted_today: true, local_date: "2026-11-18" }), stale);
+      const cells = within(screen.getByTestId("week-strip")).getAllByRole(
+        "listitem",
+      );
+      const byDate = (d: string) => cells[stale.findIndex((x) => x.date === d)];
+      expect(byDate("2026-11-18")).toHaveAttribute("data-state", "counted");
+      // The strip's flagged day is the server's, left as it was.
+      expect(byDate("2026-11-17")).toHaveAttribute("data-state", "none");
+    });
+  });
 });

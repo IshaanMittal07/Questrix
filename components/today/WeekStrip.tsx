@@ -21,7 +21,7 @@ export function WeekStrip({ days }: { days: WeekDay[] }) {
     >
       <div className="flex items-baseline justify-between">
         <h2 id="week-strip" className="text-sm font-bold tracking-wide">
-          Last 2 weeks
+          This week and last
         </h2>
         <Link
           href="/profile#activity"

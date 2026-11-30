@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { CATEGORY_DEFAULT_ICON, HABIT_ICON_KEYS } from "@/lib/habits/icon-art";
+import {
+  CATEGORY_DEFAULT_ICON,
+  HABIT_ICON_KEYS,
+  isHabitIconKey,
+} from "@/lib/habits/icon-art";
 
 import { Constants } from "@/lib/supabase/types";
 
@@ -107,8 +111,13 @@ const editableFields = {
   description: optionalText(HABIT_LIMITS.descriptionMax),
   category: z.enum(Constants.public.Enums.habit_category),
   difficulty: z.enum(Constants.public.Enums.habit_difficulty),
-  // #121: a key from the Questrix icon set, never free text or emoji.
-  icon: z.enum(HABIT_ICON_KEYS, "Pick an icon from the set"),
+  // #121: a key from the Questrix icon set. Anything else (null, or an emoji
+  // from a form loaded before v1.3) is dropped, so the habit keeps its icon
+  // on edit and gets the category default on create (DECISIONS H15).
+  icon: z.preprocess(
+    (v) => (isHabitIconKey(v) ? v : undefined),
+    z.enum(HABIT_ICON_KEYS).optional(),
+  ),
   color: z.enum(HABIT_COLORS).nullable(),
   days_of_week: habitDaysSchema,
   target_per_day: z
@@ -151,8 +160,6 @@ export const habitCreateSchema = z
     reminders_enabled: editableFields.reminders_enabled.default(true),
     kind: editableFields.kind.default("scheduled"),
     is_public: editableFields.is_public.default(false),
-    // The server fills the category's default when it's left out (#121).
-    icon: editableFields.icon.optional(),
     // Untrusted analytics only (DECISIONS § Phase 3).
     template_key: z
       .string()

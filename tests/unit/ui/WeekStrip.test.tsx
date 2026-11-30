@@ -17,7 +17,7 @@ describe("WeekStrip", () => {
   it("shows 14 days, Sunday first, under day-name headings", () => {
     const { container } = render(<WeekStrip days={days} />);
     expect(
-      screen.getByRole("region", { name: "Last 2 weeks" }),
+      screen.getByRole("region", { name: "This week and last" }),
     ).toBeInTheDocument();
     expect(cells()).toHaveLength(14);
     const heads = container.querySelector('[aria-hidden="true"].grid')!;

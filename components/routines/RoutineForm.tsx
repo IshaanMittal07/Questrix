@@ -28,8 +28,20 @@ export type StepChoice = {
 
 type Step = { habitId: string; durationSeconds: number | null };
 
-const DURATIONS = [0, 60, 120, 300, 600, 900, 1200, 1500, 1800, 2700, 3600];
-const durationLabel = (s: number) => (s === 0 ? "No timer" : `${s / 60} min`);
+const DURATIONS = [
+  0, 60, 120, 300, 600, 900, 1200, 1500, 1800, 2700, 3000, 3600,
+];
+const durationLabel = (s: number) =>
+  s === 0
+    ? "No timer"
+    : s % 60 === 0
+      ? `${s / 60} min`
+      : `${Math.floor(s / 60)} min ${s % 60} s`;
+/** The list, plus a saved value that isn't on it, so the select shows it. */
+const durationOptions = (current: number) =>
+  DURATIONS.includes(current)
+    ? DURATIONS
+    : [...DURATIONS, current].sort((a, b) => a - b);
 
 type Props = {
   habits: StepChoice[];
@@ -48,6 +60,11 @@ export function RoutineForm({ habits, initial }: Props) {
   const fid = (n: string) => `${id}-${n}`;
   const [name, setName] = useState(initial?.name ?? "");
   const [icon, setIcon] = useState<HabitIconKey>(initial?.icon ?? "sun");
+  // Which icons the picker shows first. Set by a template, never by picking:
+  // otherwise the picked radio would jump rows and lose focus.
+  const [iconGroup, setIconGroup] = useState(
+    ICON_ART[initial?.icon ?? "sun"].category,
+  );
   const [templateKey, setTemplateKey] = useState<string | null>(
     initial?.templateKey ?? null,
   );
@@ -72,6 +89,7 @@ export function RoutineForm({ habits, initial }: Props) {
     setTemplateKey(t.key);
     setName(t.name);
     setIcon(t.icon);
+    setIconGroup(ICON_ART[t.icon].category);
     const suggested = suggestSteps(t, habits);
     setSteps(
       suggested.map((x) => ({
@@ -186,7 +204,7 @@ export function RoutineForm({ habits, initial }: Props) {
           id={fid("icon")}
           value={icon}
           onChange={setIcon}
-          category={ICON_ART[icon].category}
+          category={iconGroup}
         />
 
         <fieldset className="flex flex-col gap-2">
@@ -233,7 +251,7 @@ export function RoutineForm({ habits, initial }: Props) {
                       }}
                       className="bg-surface-2 min-h-11 rounded-xl border border-white/10 px-2 text-sm"
                     >
-                      {DURATIONS.map((d) => (
+                      {durationOptions(s.durationSeconds ?? 0).map((d) => (
                         <option key={d} value={d}>
                           {durationLabel(d)}
                         </option>

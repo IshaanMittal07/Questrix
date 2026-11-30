@@ -16,7 +16,11 @@ async function TodayContent() {
   const [loaded, me, routines] = await Promise.all([
     getToday(),
     getMyProfile(),
-    listRoutines(),
+    // Routines are extra: a load error mustn't take Today down with it.
+    listRoutines().catch((e: unknown) => {
+      console.error("Couldn't load routines", e);
+      return [];
+    }),
   ]);
 
   if (!loaded.ok) {

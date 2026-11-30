@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { DEADLOCK, RETRY_MESSAGE } from "@/lib/supabase/errors";
+import { getRoutineTemplate } from "@/lib/routines/templates";
 import { getVerifiedUser } from "@/lib/supabase/session";
 import { routineIdSchema, routineSaveSchema } from "@/lib/validation/routine";
 
@@ -17,7 +18,7 @@ import { routineIdSchema, routineSaveSchema } from "@/lib/validation/routine";
  */
 
 export type RoutineErrorCode =
-  "invalid" | "signed_out" | "not_found" | "at_cap" | "failed";
+  "invalid" | "signed_out" | "not_found" | "at_cap" | "rate_limited" | "failed";
 
 export type RoutineResult<T = undefined> =
   | { ok: true; data: T }
@@ -55,12 +56,19 @@ function fromDb(error: PgError) {
       return fail("not_found", "That routine doesn't exist any more.");
     case "28000":
       return fail("signed_out", "You're signed out.");
-    case "22023":
+    case "QX302":
       return fail(
         "invalid",
         "A step's habit was archived or changed. Refresh and try again.",
         "steps",
       );
+    case "QX001":
+      return fail(
+        "rate_limited",
+        "Too many routine changes. Try again in an hour.",
+      );
+    case "22023":
+      return fail("invalid", "Check the routine's details.");
     case DEADLOCK:
       return fail("failed", RETRY_MESSAGE);
     default:
@@ -84,6 +92,13 @@ export async function saveRoutine(
   }
   const parsed = routineSaveSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
+  // Untrusted analytics only, but keep it to known templates (as habits do).
+  if (
+    parsed.data.template_key !== null &&
+    !getRoutineTemplate(parsed.data.template_key)
+  ) {
+    return fail("invalid", "Unknown template.");
+  }
 
   const s = await getVerifiedUser();
   if (!s) return fail("signed_out", "You're signed out.");
@@ -120,12 +135,16 @@ export async function deleteRoutine(id: unknown): Promise<RoutineResult> {
   if (!parsed.success) return fail("not_found", "That routine doesn't exist.");
   const s = await getVerifiedUser();
   if (!s) return fail("signed_out", "You're signed out.");
-  const { error } = await s.supabase
+  const { data, error } = await s.supabase
     .from("routines")
     .delete()
     .eq("id", parsed.data)
-    .eq("user_id", s.userId);
+    .eq("user_id", s.userId)
+    .select("id");
   if (error) return fromDb(error);
+  if (!data || data.length === 0) {
+    return fail("not_found", "That routine doesn't exist any more.");
+  }
   revalidateRoutines();
   return { ok: true, data: undefined };
 }
