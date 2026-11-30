@@ -659,3 +659,14 @@ Pinned before coding, from the planner (#65). Each task records refinements belo
   - **Word filter.** Titles were private before #119, so a public title must pass `text_is_clean` to be named. Otherwise it's silently left out.
   - **Snapshots.** The attachment is a snapshot. Making a habit private, renaming it or archiving it doesn't change posts already made, and the form says so. Delete a post to remove it.
   - **Also counted.** Checklist habits get daily reminders until done, and checklist completions count as activity on the profile heatmap.
+- **H15. Questrix icon set (#121, owner request 2026-11-30).** Habits use 42 original stroke icons (`lib/habits/icon-art.ts`) instead of emoji, drawn in a hex badge tinted by category, so the app has its own look. The owner approved the set from a preview first.
+  - **Storage.** `habits.icon` is text with a CHECK against `habit_icon_keys()`, not an enum. The planner suggested an enum, but a CHECK plus the `habits_icon_fill` trigger lets a stale client or cached PWA that still sends an emoji save normally, because the emoji maps to its nearest key. An unknown or blank value becomes the category default. Every row was mapped once in the migration, and the column is now NOT NULL.
+  - **Keeping the two key lists in sync.** A unit test compares `habit_icon_keys()` in the migration with `HABIT_ICON_KEYS`. Keys can be added but never removed or renamed.
+  - **Other changes.** Pushes show the habit title alone, since a notification can't draw an SVG. Day lists and the day picker run Sunday first, to match the week strip.
+- **H16. Routines and the week strip (#121; supersedes the #118 design).**
+  - **What a routine is.** An ordered list of the user's active habits, with an optional timer per step. Limits: up to 10 routines and 1 to 12 steps each, with timers from 10 s to 60 min.
+  - **Writes.** `save_routine` and `duplicate_routine` (SECURITY DEFINER) do all writing. Clients can read their own rows and delete their own routines; `routine_steps` has no client writes, so a step can never name another user's habit.
+  - **The player** completes a step with the same `completeHabit` action as Today, so routines add no points, streak rules or cap of their own. Skip saves nothing. A step already done today, or not on today's list, says so and is passed over. The timer is only a guide.
+  - **Templates** (Morning, Workout, Evening, Study, Deep work) prefill the name and icon and suggest the user's existing habits. They never create habits (owner choice).
+  - **Scheduling.** Routines have no schedule or reminder of their own in v1.3.
+  - **Week strip.** It shows last week and this week, Sunday first (owner choice), read from `daily_progress`. A filled day counted for the streak. A dot means habits were done that day but it didn't count (checklist only, late joiners, a relived day). Today is outlined. "View all" opens the profile heatmap (`/profile#activity`).

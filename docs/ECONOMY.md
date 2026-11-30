@@ -63,6 +63,10 @@ Two keys are also bounded by CHECK constraints, so raise the constraint before r
 - **Rate limit.** A capped-out call writes no ledger row, so engine calls are also counted per call (`engine_rate`, 30 a minute, QX109).
 - `get_today` reports `points_today` and `daily_points_cap`, and the completion result adds `points_capped`, `points_today` and `daily_points_cap`.
 
+## Routines (#121)
+
+Routines add nothing to the economy. Each step is completed with `complete_habit`, so a step earns exactly what the habit's card on Today would, under the same streak rules and daily cap. Skipping a step saves nothing.
+
 ## Undo
 
 - **When it's allowed.** Only your own completion from today, within `undo_window_minutes`, and only if the balance covers the points plus any milestone the undo revokes. That stops complete → spend → undo.
