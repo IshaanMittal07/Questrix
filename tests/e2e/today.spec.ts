@@ -119,7 +119,7 @@ test("complete and undo a habit on iPhone 13", async ({ page }, testInfo) => {
     page.getByRole("button", { name: /^Drink water, done for today/ }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "1 of 1 done" }),
+    page.getByRole("heading", { name: "Scheduled · 1 of 1 done" }),
   ).toBeVisible();
 
   // It all survives a reload, and only the latest completion can be undone.

@@ -70,6 +70,8 @@ const EMPTY: HabitFormValues = {
   target_per_day: 1,
   reminder_times: [],
   reminders_enabled: true,
+  kind: "scheduled",
+  is_public: false,
 };
 
 function fromTemplate(t: HabitTemplate): HabitFormValues {
@@ -241,9 +243,13 @@ export function HabitForm(props: Props) {
       category: values.category,
       difficulty: values.difficulty,
       color: values.color,
-      days_of_week: values.days_of_week,
+      // A checklist habit runs every day (the server enforces it too).
+      days_of_week:
+        values.kind === "anytime" ? [0, 1, 2, 3, 4, 5, 6] : values.days_of_week,
       target_per_day: values.target_per_day,
       reminder_times: reminderTimes.filter(Boolean),
+      kind: values.kind,
+      is_public: values.is_public,
       // On edit, send it only if changed here: Settings can toggle it while
       // this form is open, and resending the old value would undo that (#102).
       ...((props.mode === "create" ||
@@ -476,8 +482,39 @@ export function HabitForm(props: Props) {
           </div>
         </fieldset>
 
+        {/* #119: scheduled habits build the streak; checklist ones are
+            there every day and never required. */}
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-semibold">Type</legend>
+          <div className="flex gap-2">
+            {(
+              [
+                ["scheduled", "Scheduled", "On set days, builds your streak"],
+                ["anytime", "Checklist", "Any day, no streak to keep"],
+              ] as const
+            ).map(([value, label, hint]) => (
+              <label
+                key={value}
+                className="bg-surface-2 has-[:checked]:border-cyan has-[:focus-visible]:outline-cyan flex min-h-11 flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border border-white/10 px-2 py-1 text-center text-sm has-[:focus-visible]:outline-2"
+              >
+                <input
+                  type="radio"
+                  name={fid("kind")}
+                  value={value}
+                  checked={values.kind === value}
+                  onChange={() => set("kind", value)}
+                  className="sr-only"
+                />
+                <span className="font-semibold">{label}</span>
+                <span className="text-muted text-xs">{hint}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
         <fieldset
           className="flex flex-col gap-2"
+          hidden={values.kind === "anytime"}
           {...invalidProps("days_of_week")}
         >
           <legend className="mb-1 text-sm font-semibold">Days</legend>
@@ -605,6 +642,25 @@ export function HabitForm(props: Props) {
             ))}
           </div>
         </fieldset>
+
+        {/* #119: private by default; a post's weekly summary names only
+            public habits (private ones still count in its totals). */}
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            checked={values.is_public}
+            onChange={(e) => set("is_public", e.target.checked)}
+            aria-describedby={fid("public-hint")}
+            className="accent-cyan mt-0.5 size-5"
+          />
+          <span>
+            <span className="font-semibold">Show on my posts</span>
+            <span id={fid("public-hint")} className="text-muted block text-xs">
+              Off keeps it private: your weekly summary counts it but never
+              names it.
+            </span>
+          </span>
+        </label>
 
         <div className="flex flex-col gap-1">
           <label htmlFor={fid("description")} className="text-sm font-semibold">

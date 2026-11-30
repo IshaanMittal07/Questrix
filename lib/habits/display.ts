@@ -65,6 +65,10 @@ export type HabitFormValues = {
   target_per_day: number;
   reminder_times: string[];
   reminders_enabled: boolean;
+  /** #119: scheduled, or a checklist habit (any day, never required). */
+  kind: "scheduled" | "anytime";
+  /** #119: named on posts' weekly summary. */
+  is_public: boolean;
 };
 
 export type SuggestionView = {
@@ -90,4 +94,6 @@ export type HabitListItem = {
   target_per_day: number;
   reminder_times: string[];
   reminders_enabled: boolean;
+  kind: "scheduled" | "anytime";
+  is_public: boolean;
 };

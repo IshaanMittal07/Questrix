@@ -99,6 +99,8 @@ describe("createHabit", () => {
       target_per_day: 1,
       reminder_times: ["07:30", "21:00"],
       reminders_enabled: true,
+      kind: "scheduled",
+      is_public: false,
     });
     expect(revalidatePath).toHaveBeenCalledWith("/habits");
     expect(revalidatePath).toHaveBeenCalledWith("/today");
@@ -346,6 +348,8 @@ describe("addStarterHabits", () => {
       target_per_day: 4,
       reminder_times: ["09:00", "12:00", "15:00", "18:00"],
       reminders_enabled: true,
+      kind: "scheduled",
+      is_public: false,
       template_key: "drink_water",
     });
     expect(revalidatePath).toHaveBeenCalledWith("/habits");

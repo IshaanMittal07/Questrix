@@ -28,7 +28,20 @@ export type WeeklySummary = {
   completions: number;
   points: number;
   level: number;
+  /** Habits the author made public (#119); private ones only count above. */
+  habits: SummaryHabit[];
 };
+
+export type SummaryHabit = {
+  title: string;
+  anytime: boolean;
+  daysDone: number;
+  /** null for an anytime habit, which has no streak. */
+  streak: number | null;
+};
+
+/** The server sends at most 10; more would be a malformed attachment. */
+const SUMMARY_HABITS_MAX = 10;
 
 export type FeedTab = "everyone" | "following";
 export type Cursor = { createdAt: string; id: string };
@@ -64,6 +77,19 @@ function parseSummary(v: unknown): WeeklySummary | null {
     completions: num(s.completions),
     points: num(s.points),
     level: num(s.level),
+    // Posts made before #119 have no habits.
+    habits: Array.isArray(s.habits)
+      ? (s.habits as unknown[])
+          .filter((h): h is Row => !!h && typeof h === "object")
+          .slice(0, SUMMARY_HABITS_MAX)
+          .map((h) => ({
+            title: str(h.title),
+            anytime: h.anytime === true,
+            daysDone: Math.min(7, Math.max(0, num(h.days_done))),
+            streak: h.streak == null ? null : num(h.streak),
+          }))
+          .filter((h) => h.title !== "")
+      : [],
   };
 }
 

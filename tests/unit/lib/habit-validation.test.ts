@@ -466,6 +466,8 @@ describe("habitCreateSchema output", () => {
       target_per_day: 1,
       reminder_times: [],
       reminders_enabled: true,
+      kind: "scheduled",
+      is_public: false,
     });
   });
 

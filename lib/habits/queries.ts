@@ -12,7 +12,7 @@ export type Habit = Omit<
 >;
 
 const HABIT_COLUMNS =
-  "id, title, description, category, difficulty, icon, color, days_of_week, target_per_day, reminder_times, reminders_enabled, template_key, sort_order, archived_at, created_at";
+  "id, title, description, category, difficulty, icon, color, days_of_week, target_per_day, reminder_times, reminders_enabled, kind, is_public, template_key, sort_order, archived_at, created_at";
 
 /**
  * Habits are never deleted, so the archived list grows. Lists and the

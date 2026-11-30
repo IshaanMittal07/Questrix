@@ -32,11 +32,15 @@ function applyChange(list: HabitListItem[], change: Change) {
 }
 
 function summary(h: HabitListItem) {
-  const parts = [describeDays(h.days_of_week)];
+  // #119: a checklist habit runs every day and is never required.
+  const parts = [
+    h.kind === "anytime" ? "Checklist" : describeDays(h.days_of_week),
+  ];
   if (h.target_per_day > 1) parts.push(`${h.target_per_day}× a day`);
   if (h.reminders_enabled && h.reminder_times.length > 0) {
     parts.push(h.reminder_times.map((t) => t.slice(0, 5)).join(", "));
   }
+  if (h.is_public) parts.push("Public");
   return parts.join(" · ");
 }
 
