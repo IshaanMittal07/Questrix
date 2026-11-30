@@ -11,6 +11,9 @@
 -- complete_habit as on Today (DECISIONS H16).
 
 -- ── Icon keys ────────────────────────────────────────────────────────────────
+-- Append-only: CHECK constraints call this, and Postgres doesn't re-check
+-- existing rows when an IMMUTABLE function changes. Removing a key needs a
+-- re-map of those rows first, then `alter table ... validate constraint`.
 create function public.habit_icon_keys()
 returns text[]
 language sql
@@ -85,7 +88,7 @@ as $$
         (U&'\+01F4C8', 'chart'), (U&'\+01F4DE', 'call'), (U&'\+01F381', 'gift'),
         (U&'\+01F9F9', 'broom'), (U&'\+01FAB4', 'plant'), (U&'\+002705', 'check'),
         (U&'\+002B50', 'star'), (U&'\+002600', 'sun'), (U&'\+01F34E', 'apple'),
-        (U&'\+01F957', 'salad'), (U&'\+01F465', 'people')
+        (U&'\+01F465', 'people')
       ) as m(emoji, key)
       where m.emoji = v.icon
       limit 1), public.habit_icon_default(p_category)) end
@@ -101,9 +104,10 @@ revoke execute on function public.habit_icon_normalize(text, public.habit_catego
 
 -- Map every existing row, then hold the column to the set.
 alter table public.habits drop constraint habits_icon_length;
-alter table public.habits disable trigger user;
-update public.habits set icon = public.habit_icon_normalize(icon, category);
-alter table public.habits enable trigger user;
+-- Only rows whose icon changes. habits_before_write only cleans the text
+-- here, and no other trigger fires on an icon-only update.
+update public.habits set icon = public.habit_icon_normalize(icon, category)
+ where icon is distinct from public.habit_icon_normalize(icon, category);
 alter table public.habits
   alter column icon set not null,
   add constraint habits_icon_key check (icon = any (public.habit_icon_keys()));
@@ -168,12 +172,50 @@ revoke all on public.routines, public.routine_steps from anon, authenticated;
 grant select, delete on public.routines to authenticated;
 grant select on public.routine_steps to authenticated;
 
+-- Routine writes per user per hour (save and duplicate), so a create/delete
+-- or save loop can't churn rows or hold habits_lock. A fixed window, as
+-- engine_rate. Internal only: RLS on, no grants to clients.
+create table public.routine_rate (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  window_start timestamptz not null,
+  calls int not null constraint routine_rate_calls_positive check (calls > 0)
+);
+alter table public.routine_rate enable row level security;
+revoke all on table public.routine_rate from public, anon, authenticated, service_role;
+
+create function public.routine_rate_limit(p_uid uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_calls int;
+begin
+  insert into public.routine_rate as r (user_id, window_start, calls)
+  values (p_uid, now(), 1)
+  on conflict (user_id) do update
+    set window_start = case when r.window_start <= now() - interval '1 hour'
+                            then now() else r.window_start end,
+        calls = case when r.window_start <= now() - interval '1 hour'
+                     then 1 else r.calls + 1 end
+  returning calls into v_calls;
+  -- Raising rolls the increment back, so refused calls don't use the budget.
+  if v_calls > 60 then
+    raise exception 'Too many routine changes. Try again in an hour.' using errcode = 'QX001';
+  end if;
+end;
+$$;
+revoke all on function public.routine_rate_limit(uuid) from public, anon, authenticated, service_role;
+
 /**
  * Create (p_id null) or replace a routine and its steps, for the caller.
  * p_steps: [{"habit_id": uuid, "duration_seconds": int|null}, ...] in order.
  * Steps must be the caller's active habits, 1 to 12 of them, each once. At
- * most 10 routines. Errors: 28000 not signed in, 22023 bad input, P0002 no
- * such routine, QX301 routine limit.
+ * most 10 routines. Errors: 28000 not signed in, 22023 bad input, QX302 a
+ * step isn't one of the caller's active habits (or repeats one, or has a bad
+ * timer), P0002 no such routine, QX301 routine limit, QX001 too many writes
+ * this hour.
  */
 create function public.save_routine(
   p_name text, p_icon text, p_steps jsonb, p_id uuid default null, p_template_key text default null)
@@ -184,13 +226,17 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := auth.uid();
-  v_name text := public.habits_clean_text(p_name);
+  v_name text;
   v_id uuid := p_id;
   v_count int;
 begin
   if v_uid is null then
     raise exception 'Not signed in' using errcode = '28000';
   end if;
+  if p_name is null or char_length(p_name) > 400 then
+    raise exception 'Give the routine a name of up to 40 characters' using errcode = '22023';
+  end if;
+  v_name := public.habits_clean_text(p_name);
   if v_name is null or char_length(v_name) > 40 then
     raise exception 'Give the routine a name of up to 40 characters' using errcode = '22023';
   end if;
@@ -214,6 +260,7 @@ begin
 
   -- Serialise with habit edits, so a step can't name a habit being archived.
   perform public.habits_lock(v_uid);
+  perform public.routine_rate_limit(v_uid);
 
   if exists (
        select 1 from jsonb_array_elements(p_steps) s
@@ -230,7 +277,7 @@ begin
          and ((s ->> 'duration_seconds')::numeric not between 10 and 3600
               or (s ->> 'duration_seconds')::numeric <> trunc((s ->> 'duration_seconds')::numeric))) then
     raise exception 'Steps must be your active habits, each once, with a timer of 10 s to 60 min'
-      using errcode = '22023';
+      using errcode = 'QX302';
   end if;
 
   if v_id is null then
@@ -285,13 +332,24 @@ begin
   if (select count(*) from public.routines where user_id = v_uid) >= 10 then
     raise exception 'You can have up to 10 routines' using errcode = 'QX301';
   end if;
+  -- Only steps whose habit is still active, as save_routine would accept.
+  if not exists (
+       select 1 from public.routine_steps rs
+       join public.habits h on h.id = rs.habit_id and h.archived_at is null
+       where rs.routine_id = p_id) then
+    raise exception 'This routine has no active steps to copy' using errcode = 'QX302';
+  end if;
+  perform public.routine_rate_limit(v_uid);
   insert into public.routines (user_id, name, icon, template_key, sort_order)
-  values (v_uid, left(v_src.name, 33) || ' (copy)', v_src.icon, v_src.template_key,
+  values (v_uid, rtrim(left(v_src.name, 33)) || ' (copy)', v_src.icon, v_src.template_key,
           (select max(sort_order) + 1 from public.routines where user_id = v_uid))
   returning id into v_id;
   insert into public.routine_steps (routine_id, user_id, habit_id, position, duration_seconds)
-  select v_id, v_uid, habit_id, position, duration_seconds
-  from public.routine_steps where routine_id = p_id;
+  select v_id, v_uid, rs.habit_id,
+         (row_number() over (order by rs.position) - 1)::smallint, rs.duration_seconds
+  from public.routine_steps rs
+  join public.habits h on h.id = rs.habit_id and h.archived_at is null
+  where rs.routine_id = p_id;
   return v_id;
 end;
 $$;

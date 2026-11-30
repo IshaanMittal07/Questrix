@@ -212,21 +212,27 @@ describe("habitCreateSchema", () => {
   });
 
   // #121: icons are keys from the Questrix set, never free text or emoji.
-  it.each(["", "  ", "x".repeat(33), "Run", "run ", ch(0x1f4da), null])(
-    "refuses the icon %j",
-    (icon) => {
-      const r = habitCreateSchema.safeParse({
-        title: "Read",
-        category: "learning",
-        icon,
-      });
-      expect(r.success).toBe(false);
-      expect(r.error?.issues[0]).toMatchObject({
-        path: ["icon"],
-        message: "Pick an icon from the set",
-      });
-    },
-  );
+  // #121, DECISIONS H15: a non-key icon (a pre-v1.3 form's emoji, null,
+  // free text) is dropped, not refused, so the category default applies.
+  it.each([
+    "",
+    "  ",
+    "x".repeat(33),
+    "Run",
+    "run ",
+    "toString",
+    "__proto__",
+    ch(0x1f4da),
+    null,
+    42,
+  ])("drops the icon %j for the category default", (icon) => {
+    const out = habitCreateSchema.parse({
+      title: "Read",
+      category: "learning",
+      icon,
+    });
+    expect(out.icon).toBe("book");
+  });
 
   it.each([
     ["fitness", "run"],
@@ -279,8 +285,6 @@ describe("habitCreateSchema", () => {
     ["template_key", "Drink-Water"],
     ["template_key", "a".repeat(41)],
     ["description", "x".repeat(281)],
-    ["icon", "x".repeat(33)],
-    ["icon", "toString"],
   ])("rejects %s = %j", (key, value) => {
     expect(
       habitCreateSchema.safeParse({
@@ -618,10 +622,23 @@ describe("habitUpdateSchema output", () => {
     });
   });
 
-  it("refuses a blank or emoji icon, keeps a key, and cleans description", () => {
-    // #121: every habit has an icon; it can be changed, never cleared.
-    for (const icon of [`  ${ZWSP}`, "", null, ch(0x1f9d8)]) {
-      expect(habitUpdateSchema.safeParse({ icon }).success).toBe(false);
+  it("drops a blank or emoji icon from the patch, keeps a key, and cleans description", () => {
+    // #121: every habit has an icon; a non-key leaves it as it is (H15).
+    for (const icon of [
+      `  ${ZWSP}`,
+      "",
+      null,
+      ch(0x1f9d8),
+      "Run",
+      "toString",
+    ]) {
+      expect(habitUpdateSchema.parse({ title: "Walk", icon })).toStrictEqual({
+        title: "Walk",
+      });
+      // Alone, it leaves nothing to update.
+      const r = habitUpdateSchema.safeParse({ icon });
+      expect(r.success).toBe(false);
+      expect(r.error?.issues[0]?.message).toBe("Nothing to update");
     }
     expect(habitUpdateSchema.parse({ icon: "plant" })).toStrictEqual({
       icon: "plant",

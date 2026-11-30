@@ -114,9 +114,13 @@ describe("RoutinePlayer", () => {
     at(1, 2);
     expect(dialog()).toHaveTextContent("Habit a");
     expect(dialog()).toHaveTextContent("Once a day");
-    expect(
-      screen.getByRole("list", { name: "Step 1 of 2" }).children,
-    ).toHaveLength(2);
+    // One progress segment per step, decorative: the visible "Step 1 of 2"
+    // text is what's read.
+    const bar = dialog().querySelector("ol")!;
+    expect(bar).toHaveAttribute("aria-hidden", "true");
+    expect(bar).not.toHaveAttribute("aria-label");
+    expect(bar.children).toHaveLength(2);
+    expect(screen.queryByRole("list")).toBeNull();
   });
 
   it("Done completes the step's habit once and moves on", async () => {
@@ -252,9 +256,16 @@ describe("RoutinePlayer", () => {
     expect(screen.getByText("Routine complete")).toBeInTheDocument();
     expect(totals()).toEqual({ done: "3", skipped: "2", points: "+42" });
     expect(dialog()).toHaveTextContent("Streak: 3 days");
-    expect(
-      screen.getByRole("list", { name: "Step 5 of 5" }),
-    ).toBeInTheDocument();
+    // Every segment is past: done/already filled, skipped/not-today dimmed.
+    const segs = [...dialog().querySelector("ol")!.children];
+    expect(segs.map((li) => li.classList.contains("bg-cyan"))).toEqual([
+      true,
+      false,
+      true,
+      false,
+      true,
+    ]);
+    expect(dialog()).not.toHaveTextContent(/Step \d of 5/);
     expect(onComplete).toHaveBeenCalledTimes(2);
 
     await user.click(screen.getByRole("button", { name: "Back to Today" }));

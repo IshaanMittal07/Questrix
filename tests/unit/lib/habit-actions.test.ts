@@ -108,23 +108,20 @@ describe("createHabit", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/today");
   });
 
-  it("sends a picked icon key and refuses an emoji (#121)", async () => {
+  it("sends a picked icon key, and the category default for an emoji (#121)", async () => {
     results = [{ data: { id: ID } }];
     await actions.createHabit({ ...valid, icon: "puzzle" });
     expect(op("insert")?.[1]).toMatchObject({ icon: "puzzle" });
 
+    // A pre-v1.3 form still sends an emoji: dropped, not refused (H15).
     calls.length = 0;
+    results = [{ data: { id: ID } }];
     const res = await actions.createHabit({
       ...valid,
       icon: String.fromCodePoint(0x1f4da),
     });
-    expect(res).toEqual({
-      ok: false,
-      code: "invalid",
-      error: "Pick an icon from the set",
-      field: "icon",
-    });
-    expect(calls).toEqual([]);
+    expect(res).toEqual({ ok: true, data: { id: ID } });
+    expect(op("insert")?.[1]).toMatchObject({ icon: "book" });
   });
 
   it("rejects server-owned fields without touching the database", async () => {
@@ -250,6 +247,21 @@ describe("updateHabit", () => {
         code: "invalid",
       });
     }
+    expect(calls).toEqual([]);
+  });
+
+  it("leaves the icon out of the patch when a stale form sends an emoji (#121)", async () => {
+    results = [{ data: { id: ID } }];
+    await actions.updateHabit(ID, {
+      title: "Read",
+      icon: String.fromCodePoint(0x1f4da),
+    });
+    expect(op("update")?.[1]).toEqual({ title: "Read" });
+
+    calls.length = 0;
+    expect(
+      await actions.updateHabit(ID, { icon: String.fromCodePoint(0x1f4da) }),
+    ).toMatchObject({ ok: false, error: "Nothing to update" });
     expect(calls).toEqual([]);
   });
 

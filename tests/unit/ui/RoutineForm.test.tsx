@@ -323,4 +323,119 @@ describe("RoutineForm (edit)", { timeout: 20_000 }, () => {
     ]);
     expect(push).toHaveBeenCalledWith("/today");
   });
+
+  it("keeps a saved timer that isn't on the list as its own option", async () => {
+    const user = userEvent.setup();
+    render(
+      <RoutineForm
+        habits={HABITS}
+        initial={{
+          ...initial,
+          steps: [{ ...initial.steps[0], durationSeconds: 150 }],
+        }}
+      />,
+    );
+    const timer = screen.getByLabelText("Timer for Skincare");
+    expect(timer).toHaveValue("150");
+    expect(
+      within(timer).getByRole("option", { name: "2 min 30 s", selected: true }),
+    ).toBeInTheDocument();
+    // In order among the others.
+    const labels = within(timer)
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+    expect(labels.slice(0, 4)).toEqual([
+      "No timer",
+      "1 min",
+      "2 min",
+      "2 min 30 s",
+    ]);
+    // Only the step's own odd value is added.
+    expect(
+      within(screen.getByLabelText("Timer for Skincare")).getAllByRole(
+        "option",
+      ),
+    ).toHaveLength(13);
+    await user.click(screen.getByRole("button", { name: "Save routine" }));
+    expect(lastSave()[1]).toMatchObject({
+      steps: [{ habit_id: "cream", duration_seconds: 150 }],
+    });
+  });
+});
+
+describe("RoutineForm (timers and icon group)", { timeout: 20_000 }, () => {
+  const firstRow = () =>
+    within(screen.getByTestId("icon-picker-category"))
+      .getAllByRole("radio")
+      .map((r) => r.getAttribute("value"));
+
+  it("offers timers from none to 60 min, including 50 min", async () => {
+    const user = userEvent.setup();
+    render(<RoutineForm habits={HABITS} />);
+    await user.selectOptions(addSelect(), "water");
+    await user.click(screen.getByRole("button", { name: "Add step" }));
+    const timer = screen.getByLabelText("Timer for Drink water");
+    expect(
+      within(timer)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "No timer",
+      "1 min",
+      "2 min",
+      "5 min",
+      "10 min",
+      "15 min",
+      "20 min",
+      "25 min",
+      "30 min",
+      "45 min",
+      "50 min",
+      "60 min",
+    ]);
+    await user.selectOptions(timer, "3000");
+    await user.type(name(), "R");
+    await user.click(screen.getByRole("button", { name: "Create routine" }));
+    expect(lastSave()[1]).toMatchObject({
+      steps: [{ habit_id: "water", duration_seconds: 3000 }],
+    });
+  });
+
+  it("keeps the picker's first row when an icon is picked elsewhere", async () => {
+    const user = userEvent.setup();
+    render(<RoutineForm habits={HABITS} />);
+    const before = firstRow();
+    expect(before).toContain("sun");
+    await user.click(screen.getByRole("radio", { name: "Water" }));
+    expect(screen.getByRole("radio", { name: "Water" })).toBeChecked();
+    // The picked radio doesn't jump rows (and lose focus).
+    expect(firstRow()).toEqual(before);
+    expect(screen.getByRole("radio", { name: "Water" })).toHaveFocus();
+  });
+
+  it("moves the first row to a template's icon category", async () => {
+    const user = userEvent.setup();
+    render(<RoutineForm habits={HABITS} />);
+    await user.click(screen.getByRole("button", { name: /Workout/ }));
+    expect(firstRow()).toContain("dumbbell");
+    expect(firstRow()).not.toContain("sun");
+    expect(screen.getByRole("radio", { name: "Weights" })).toBeChecked();
+  });
+
+  it("starts an edit on the saved icon's category", () => {
+    render(
+      <RoutineForm
+        habits={HABITS}
+        initial={{
+          id: "r1",
+          name: "R",
+          icon: "water",
+          templateKey: null,
+          steps: [],
+        }}
+      />,
+    );
+    expect(firstRow()).toContain("water");
+    expect(screen.getByRole("radio", { name: "Water" })).toBeChecked();
+  });
 });

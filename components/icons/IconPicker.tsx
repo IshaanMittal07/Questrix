@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { HabitIcon } from "@/components/icons/HabitIcon";
 import { CATEGORY_LABELS } from "@/lib/habits/display";
 import {
@@ -55,12 +57,13 @@ export function IconPicker({
     </label>
   );
   const others = HABIT_ICON_CATEGORIES.filter((c) => c !== category);
-  const pickedElsewhere = ICON_ART[value].category !== category;
+  // Decided once: later picks mustn't collapse the section under the user.
+  const [openAtFirst] = useState(ICON_ART[value].category !== category);
 
   return (
     <fieldset
       className="flex flex-col gap-2"
-      aria-invalid={invalid || undefined}
+      data-invalid={invalid || undefined}
       aria-describedby={describedBy}
     >
       <legend className="mb-1 text-sm font-semibold">
@@ -72,7 +75,7 @@ export function IconPicker({
       <div className="flex flex-wrap gap-1" data-testid="icon-picker-category">
         {iconsInCategory(category).map(option)}
       </div>
-      <details open={pickedElsewhere || undefined}>
+      <details open={openAtFirst || undefined}>
         <summary className="text-cyan min-h-11 cursor-pointer py-2 text-sm font-semibold">
           All icons
         </summary>

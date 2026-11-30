@@ -534,7 +534,10 @@ describe("HabitForm (field edge cases)", { timeout: 20_000 }, () => {
     editForm({ icon: "book" });
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     const icon = screen.getByRole("group", { name: /^Icon/ });
-    expect(icon).toHaveAttribute("aria-invalid", "true");
+    // aria-invalid isn't supported on a group: data-invalid styles it, and
+    // the error is its description.
+    expect(icon).toHaveAttribute("data-invalid", "true");
+    expect(icon).not.toHaveAttribute("aria-invalid");
     expect(icon).toHaveAccessibleDescription("Pick an icon from the set");
 
     updateHabit.mockResolvedValueOnce({
@@ -556,7 +559,8 @@ describe("HabitForm (field edge cases)", { timeout: 20_000 }, () => {
     expect(notes).toHaveFocus();
     expect(notes).toHaveAccessibleDescription("Notes are too long");
     // The earlier icon error is gone.
-    expect(icon).not.toHaveAttribute("aria-invalid");
+    expect(icon).not.toHaveAttribute("data-invalid");
+    expect(icon).not.toHaveAccessibleDescription();
     expect(screen.queryByText("Pick an icon from the set")).toBeNull();
   });
 
@@ -866,13 +870,17 @@ describe("HabitForm (icon)", { timeout: 20_000 }, () => {
     await user.selectOptions(category(), "finance");
     expect(radio("Money")).toBeChecked();
 
+    // Water is another category's: open "All icons" to reach it, as a user would.
+    const all = screen.getByText("All icons");
+    await user.click(all);
+    expect(all.closest("details")).toHaveAttribute("open");
     await user.click(radio("Water"));
     expect(radio("Water")).toBeChecked();
     await user.selectOptions(category(), "mind");
     // Picked by hand: the category no longer moves it.
     expect(radio("Water")).toBeChecked();
     expect(radio("Meditate")).not.toBeChecked();
-    // Its own category folds under "All icons", opened to show the pick.
+    // The section the user opened isn't collapsed under them.
     expect(radio("Water").closest("details")).toHaveAttribute("open");
 
     await user.click(screen.getByRole("button", { name: "Add habit" }));

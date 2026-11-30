@@ -523,14 +523,14 @@ export function TodayView({
           // Today's cell follows the live snapshot, so a completion shows
           // without a reload; past days come from the server.
           days={week.map((d) =>
-            d.today
+            d.date === today.local_date
               ? {
                   ...d,
                   state: today.counted_today
                     ? "counted"
                     : today.habits.some((h) => h.done > 0)
                       ? "active"
-                      : d.state,
+                      : "none",
                 }
               : d,
           )}

@@ -120,10 +120,7 @@ export function RoutinePlayer({
         </div>
 
         {/* Progress: one segment per step. */}
-        <ol
-          aria-label={`Step ${Math.min(index + 1, steps.length)} of ${steps.length}`}
-          className="flex gap-1"
-        >
+        <ol aria-hidden="true" className="flex gap-1">
           {steps.map((s, i) => (
             <li
               key={s.habitId}

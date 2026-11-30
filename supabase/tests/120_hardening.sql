@@ -109,7 +109,9 @@ select throws_ok($q$select public.save_push_subscription('https://fcm.googleapis
 select pg_temp.as_postgres();
 
 -- ── Account deletion leaves nothing behind (audit L5) ───────────────────────
-insert into public.habits (user_id, title, category) values ('80000001-0000-0000-0000-000000000000', 'H', 'mind');
+insert into public.habits (id, user_id, title, category) values ('8b000000-0000-0000-0000-000000000001', '80000001-0000-0000-0000-000000000000', 'H', 'mind');
+insert into public.routines (id, user_id, name, icon) values ('8c000000-0000-0000-0000-000000000001', '80000001-0000-0000-0000-000000000000', 'R', 'sun');
+insert into public.routine_steps (routine_id, user_id, habit_id, position) values ('8c000000-0000-0000-0000-000000000001', '80000001-0000-0000-0000-000000000000', '8b000000-0000-0000-0000-000000000001', 0);
 insert into public.user_items (user_id, item_id) select '80000001-0000-0000-0000-000000000000', id from public.items where slug = 'neon-hoodie';
 insert into public.posts (id, author_id, body) values ('8a000000-0000-0000-0000-000000000001', '80000001-0000-0000-0000-000000000000', 'bye');
 insert into public.comments (post_id, author_id, body) values ('8a000000-0000-0000-0000-000000000001', '80000002-0000-0000-0000-000000000000', 'hi');
@@ -129,7 +131,9 @@ select is((
   + (select count(*) from public.post_likes where post_id = '8a000000-0000-0000-0000-000000000001')
   + (select count(*) from public.follows where '80000001-0000-0000-0000-000000000000' in (follower_id, followee_id))
   + (select count(*) from public.blocks where '80000001-0000-0000-0000-000000000000' in (blocker_id, blocked_id))
-  + (select count(*) from public.notifications_inbox where user_id = '80000001-0000-0000-0000-000000000000'))::int,
+  + (select count(*) from public.notifications_inbox where user_id = '80000001-0000-0000-0000-000000000000')
+  + (select count(*) from public.routines where user_id = '80000001-0000-0000-0000-000000000000')
+  + (select count(*) from public.routine_steps where user_id = '80000001-0000-0000-0000-000000000000'))::int,
   0, 'deleting the account removes its profile, habits, ledger, items, posts (with their likes and comments), follows, blocks and inbox');
 
 select * from finish();
