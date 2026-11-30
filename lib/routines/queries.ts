@@ -28,8 +28,7 @@ type Row = {
 /**
  * The signed-in user's routines in list order, each with its steps joined to
  * their habits (#121). Steps whose habit is archived are left out. RLS
- * scopes both tables to the user. Throws on a database error so the route's
- * error boundary shows it.
+ * scopes both tables to the user. A database error yields no routines.
  */
 export const listRoutines = cache(async (): Promise<RoutineView[]> => {
   const s = await getVerifiedUser();
@@ -44,7 +43,13 @@ export const listRoutines = cache(async (): Promise<RoutineView[]> => {
     .order("created_at")
     .order("id")
     .overrideTypes<Row[], { merge: false }>();
-  if (error) throw new Error(`Couldn't load routines: ${error.message}`);
+  // Routines are extra on Today: a database error (Supabase returns it, it
+  // doesn't throw) leaves the page working with none. Framework signals
+  // (prerender, redirects) still propagate, since nothing here catches.
+  if (error) {
+    console.error(`Couldn't load routines: ${error.message}`);
+    return [];
+  }
   return data.map(toView);
 });
 
