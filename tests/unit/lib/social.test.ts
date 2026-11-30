@@ -68,6 +68,73 @@ describe("parseFeed", () => {
     expect(p.mine).toBe(true);
   });
 
+  // #119: the summary's public habits, as get_feed sends them.
+  describe("summary habits", () => {
+    const habitsOf = (habits: unknown) =>
+      parseFeed([
+        {
+          id: ID,
+          attachment: {
+            type: "weekly_summary",
+            streak: 1,
+            completions: 1,
+            points: 1,
+            level: 1,
+            habits,
+          },
+        },
+      ])[0].attachment!.habits;
+
+    it("maps snake_case rows, with a null streak for anytime habits", () => {
+      expect(
+        habitsOf([
+          { title: "Run", anytime: false, days_done: 5, streak: 12 },
+          { title: "Tidy", anytime: true, days_done: 7, streak: null },
+          { title: "Read", days_done: "3" },
+        ]),
+      ).toEqual([
+        { title: "Run", anytime: false, daysDone: 5, streak: 12 },
+        { title: "Tidy", anytime: true, daysDone: 7, streak: null },
+        // anytime only when exactly true; missing streak stays null.
+        { title: "Read", anytime: false, daysDone: 3, streak: null },
+      ]);
+    });
+
+    it("clamps days to 0..7 and drops untitled or non-object entries", () => {
+      expect(
+        habitsOf([
+          { title: "Too many", days_done: 9, streak: 0 },
+          { title: "Negative", days_done: -2, streak: 0 },
+          { title: "", days_done: 3, streak: 1 },
+          { title: 42, days_done: 3, streak: 1 },
+          null,
+          "Run",
+          7,
+        ]),
+      ).toEqual([
+        { title: "Too many", anytime: false, daysDone: 7, streak: 0 },
+        { title: "Negative", anytime: false, daysDone: 0, streak: 0 },
+      ]);
+    });
+
+    it("keeps at most 10, in order", () => {
+      const rows = Array.from({ length: 12 }, (_, i) => ({
+        title: `H${i}`,
+        days_done: 1,
+        streak: 1,
+      }));
+      expect(habitsOf(rows).map((h) => h.title)).toEqual(
+        Array.from({ length: 10 }, (_, i) => `H${i}`),
+      );
+    });
+
+    it("is empty for posts from before #119 or a non-array", () => {
+      expect(habitsOf(undefined)).toEqual([]);
+      expect(habitsOf({ title: "Run" })).toEqual([]);
+      expect(habitsOf("Run")).toEqual([]);
+    });
+  });
+
   it("ignores non-summary attachments and bad input", () => {
     expect(parseFeed(null)).toEqual([]);
     expect(

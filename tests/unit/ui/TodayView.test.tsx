@@ -334,7 +334,9 @@ describe("TodayView", () => {
     expect(
       screen.getByRole("button", { name: "Read, done for today" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Scheduled · 1 of 2 done" })).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Scheduled · 1 of 2 done" }),
+    ).toBeVisible();
     expect(screen.getByTestId("balance")).toHaveTextContent("1,234 pts");
     // A pending completion can't be undone yet.
     expect(screen.queryByRole("button", { name: "Undo Read" })).toBeNull();
@@ -934,6 +936,184 @@ describe("TodayView", () => {
         "/habits/new",
       );
       expect(screen.queryByRole("heading")).toBeNull();
+    });
+
+    // #119: checklist (anytime) habits.
+    it("splits Scheduled and Checklist with their own done counts", () => {
+      renderView(
+        day({
+          scheduled_count: 2,
+          habits: [
+            habit("h1", "Read", { done: 1 }),
+            habit("h2", "Run"),
+            habit("a1", "Tidy desk", { anytime: true }),
+            habit("a2", "Call mum", { anytime: true, done: 1 }),
+            habit("a3", "Water plants", {
+              anytime: true,
+              target: 2,
+              done: 1,
+            }),
+          ],
+        }),
+      );
+      const sched = screen.getByRole("region", {
+        name: "Scheduled · 1 of 2 done",
+      });
+      const list = screen.getByRole("region", {
+        name: "Checklist · 1 of 3 done",
+      });
+      // Scheduled comes first.
+      expect(
+        sched.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(within(sched).getAllByRole("listitem")).toHaveLength(2);
+      expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+      expect(within(sched).getByText("Read")).toBeInTheDocument();
+      expect(within(list).queryByText("Read")).toBeNull();
+      expect(within(list).getByText("Tidy desk")).toBeInTheDocument();
+      expect(screen.queryByText(/Rest day/)).toBeNull();
+    });
+
+    it("shows no Checklist section without checklist habits", () => {
+      renderView(day());
+      expect(
+        screen.getByRole("heading", { name: "Scheduled · 0 of 2 done" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: /^Checklist/ })).toBeNull();
+    });
+
+    it("calls it a rest day above the checklist when nothing is scheduled", () => {
+      renderView(
+        day({
+          scheduled_count: 0,
+          habits: [habit("a1", "Tidy desk", { anytime: true })],
+        }),
+      );
+      const rest = screen.getByText("Rest day: nothing is scheduled today.");
+      const list = screen.getByRole("region", {
+        name: "Checklist · 0 of 1 done",
+      });
+      expect(
+        rest.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: /^Scheduled/ })).toBeNull();
+      expect(screen.queryByTestId("at-risk")).toBeNull();
+      // Not the empty-day card: no Add/Restore links.
+      expect(screen.queryByRole("link", { name: "Add a habit" })).toBeNull();
+      expect(
+        screen.queryByRole("link", { name: "Restore a habit" }),
+      ).toBeNull();
+    });
+
+    it("isn't a rest day when scheduled habits were archived, only checklist left", () => {
+      renderView(
+        day({
+          scheduled_count: 1,
+          habits: [habit("a1", "Tidy desk", { anytime: true })],
+        }),
+      );
+      expect(screen.queryByText(/Rest day/)).toBeNull();
+      expect(
+        screen.getByRole("heading", { name: "Checklist · 0 of 1 done" }),
+      ).toBeInTheDocument();
+    });
+
+    it("treats a list of only checklist habits like an archived day", () => {
+      renderView(
+        day({
+          at_risk: true,
+          scheduled_count: 1,
+          freezes_needed: 1,
+          streak_freezes: 1,
+          habits: [habit("a1", "Tidy desk", { anytime: true })],
+        }),
+      );
+      const banner = screen.getByTestId("at-risk");
+      expect(banner).toHaveTextContent("Restore one and complete it");
+      expect(
+        within(banner).getByRole("link", { name: "Restore a habit" }),
+      ).toHaveAttribute("href", "/habits");
+      expect(banner).not.toHaveTextContent("Complete any habit");
+      // Completing a checklist habit spends no freeze, so no freeze note.
+      expect(screen.queryByText(/streak freeze/)).toBeNull();
+    });
+
+    it("treats checklist plus late habits as unable to keep the streak", () => {
+      renderView(
+        day({
+          at_risk: true,
+          freezes_needed: 1,
+          habits: [
+            habit("a1", "Tidy desk", { anytime: true }),
+            habit("h2", "New", { joined_late: true }),
+          ],
+        }),
+      );
+      expect(screen.getByTestId("at-risk")).toHaveTextContent(
+        "Restore one and complete it",
+      );
+      expect(screen.queryByText(/streak freeze/)).toBeNull();
+    });
+
+    it("still warns normally and notes freezes when a scheduled habit remains", () => {
+      renderView(
+        day({
+          at_risk: true,
+          freezes_needed: 1,
+          habits: [
+            habit("h1", "Read"),
+            habit("a1", "Tidy desk", { anytime: true }),
+          ],
+        }),
+      );
+      const banner = screen.getByTestId("at-risk");
+      expect(banner).toHaveTextContent(
+        "Complete any habit before midnight to keep it.",
+      );
+      expect(within(banner).queryByRole("link")).toBeNull();
+      expect(
+        screen.getByText(
+          "Your next completion uses 1 streak freeze to keep your streak.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("counts a checklist completion only in the Checklist section", async () => {
+      const user = userEvent.setup();
+      completeHabit.mockImplementation(hang);
+      renderView(
+        day({
+          habits: [
+            habit("h1", "Read"),
+            habit("a1", "Tidy desk", { anytime: true }),
+          ],
+        }),
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Complete Tidy desk, 0 of 1 done" }),
+      );
+      expect(completeHabit).toHaveBeenCalledWith("a1");
+      expect(
+        screen.getByRole("heading", { name: "Checklist · 1 of 1 done" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Scheduled · 0 of 1 done" }),
+      ).toBeInTheDocument();
+    });
+
+    it("never marks a checklist habit as late for the streak", () => {
+      renderView(
+        day({
+          habits: [
+            habit("h1", "Read"),
+            habit("a1", "Tidy desk", { anytime: true, joined_late: true }),
+          ],
+        }),
+      );
+      expect(screen.queryByText("Not for today's streak")).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Complete Tidy desk, 0 of 1 done" }),
+      ).toBeInTheDocument();
     });
 
     it("explains when the next completion spends freezes", () => {

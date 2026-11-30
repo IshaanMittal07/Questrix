@@ -630,3 +630,185 @@ describe("HabitForm (field edge cases)", { timeout: 20_000 }, () => {
     );
   });
 });
+
+// #119: checklist (anytime) habits and the per-habit public switch.
+describe("HabitForm (type and public)", { timeout: 20_000 }, () => {
+  const scheduledRadio = () =>
+    screen.getByRole("radio", { name: /^Scheduled/ });
+  const checklistRadio = () =>
+    screen.getByRole("radio", { name: /^Checklist/ });
+  const publicBox = () =>
+    screen.getByRole("checkbox", { name: /^Show on my posts/ });
+  const daysLegend = () => screen.getByText("Days", { selector: "legend" });
+  const lastUpdate = () =>
+    updateHabit.mock.calls.at(-1)![1] as Record<string, unknown>;
+  const editInitial = {
+    title: "Read 20 pages",
+    description: "",
+    icon: "",
+    category: "learning" as const,
+    difficulty: "medium" as const,
+    color: "cyan",
+    days_of_week: [1, 3, 5],
+    target_per_day: 1,
+    reminder_times: [],
+    reminders_enabled: true,
+    kind: "scheduled" as "scheduled" | "anytime",
+    is_public: false,
+  };
+  const editForm = (over: Partial<typeof editInitial> = {}) =>
+    render(
+      <HabitForm
+        mode="edit"
+        habitId="h1"
+        initial={{ ...editInitial, ...over }}
+        coaching={coaching()}
+      />,
+    );
+
+  it("defaults to a private scheduled habit with the Days visible", () => {
+    createForm();
+    expect(scheduledRadio()).toBeChecked();
+    expect(checklistRadio()).not.toBeChecked();
+    // One group: both radios share a name.
+    expect(scheduledRadio()).toHaveAttribute(
+      "name",
+      checklistRadio().getAttribute("name"),
+    );
+    expect(daysLegend().closest("fieldset")).not.toHaveAttribute("hidden");
+    expect(screen.getByRole("button", { name: "Monday" })).toBeVisible();
+    expect(publicBox()).not.toBeChecked();
+    expect(publicBox()).toHaveAccessibleDescription(
+      /your weekly summary counts it but never names it/,
+    );
+  });
+
+  it("hides the Days for a checklist habit and brings them back unchanged", async () => {
+    const user = userEvent.setup();
+    createForm();
+    // Pick weekdays first, so we can see they survive the round trip.
+    await user.click(screen.getByRole("button", { name: "Sunday" }));
+    await user.click(screen.getByRole("button", { name: "Saturday" }));
+
+    await user.click(checklistRadio());
+    expect(checklistRadio()).toBeChecked();
+    expect(scheduledRadio()).not.toBeChecked();
+    expect(daysLegend().closest("fieldset")).toHaveAttribute("hidden");
+    expect(screen.queryByRole("button", { name: "Monday" })).toBeNull();
+
+    await user.click(scheduledRadio());
+    expect(daysLegend().closest("fieldset")).not.toHaveAttribute("hidden");
+    expect(screen.getByRole("button", { name: "Sunday" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "Monday" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("creates a checklist habit with all 7 days, whatever was picked", async () => {
+    const user = userEvent.setup();
+    createForm();
+    await user.type(screen.getByLabelText("Name"), "Tidy the desk 5 min");
+    // Narrow the days, then switch to checklist: they must not leak through.
+    await user.click(screen.getByRole("button", { name: "Sunday" }));
+    await user.click(screen.getByRole("button", { name: "Saturday" }));
+    await user.click(screen.getByRole("button", { name: "Monday" }));
+    await user.click(checklistRadio());
+    await user.click(screen.getByRole("button", { name: "Add habit" }));
+    expect(createHabit).toHaveBeenCalledTimes(1);
+    expect(createHabit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Tidy the desk 5 min",
+        kind: "anytime",
+        days_of_week: [0, 1, 2, 3, 4, 5, 6],
+        is_public: false,
+      }),
+    );
+  });
+
+  it("creates a public habit when Show on my posts is checked", async () => {
+    const user = userEvent.setup();
+    createForm();
+    await user.type(screen.getByLabelText("Name"), "Run 5 km");
+    await user.click(publicBox());
+    expect(publicBox()).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Add habit" }));
+    expect(createHabit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Run 5 km",
+        kind: "scheduled",
+        is_public: true,
+      }),
+    );
+  });
+
+  it("starts a template as a private scheduled habit, then switches cleanly", async () => {
+    const user = userEvent.setup();
+    createForm();
+    await user.click(checklistRadio());
+    await user.click(publicBox());
+    // A template is a fresh start: scheduled, private, its own days.
+    await user.click(
+      within(screen.getByRole("list", { name: "Suggested for you" })).getByRole(
+        "button",
+        { name: /Stretch 10 min/ },
+      ),
+    );
+    expect(scheduledRadio()).toBeChecked();
+    expect(publicBox()).not.toBeChecked();
+    expect(daysLegend().closest("fieldset")).not.toHaveAttribute("hidden");
+
+    await user.click(checklistRadio());
+    await user.click(screen.getByRole("button", { name: "Add habit" }));
+    expect(createHabit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Stretch 10 min",
+        kind: "anytime",
+        is_public: false,
+        days_of_week: [0, 1, 2, 3, 4, 5, 6],
+        template_key: "stretch",
+      }),
+    );
+  });
+
+  it("pre-fills a checklist, public habit on edit and saves it with all 7 days", async () => {
+    const user = userEvent.setup();
+    editForm({ kind: "anytime", is_public: true });
+    expect(checklistRadio()).toBeChecked();
+    expect(publicBox()).toBeChecked();
+    expect(daysLegend().closest("fieldset")).toHaveAttribute("hidden");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(lastUpdate()).toMatchObject({
+      kind: "anytime",
+      is_public: true,
+      days_of_week: [0, 1, 2, 3, 4, 5, 6],
+    });
+  });
+
+  it("turns a checklist habit back into a scheduled one with its stored days", async () => {
+    const user = userEvent.setup();
+    editForm({ kind: "anytime" });
+    await user.click(scheduledRadio());
+    expect(screen.getByRole("button", { name: "Tuesday" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(lastUpdate()).toMatchObject({ kind: "scheduled" });
+    expect([...(lastUpdate().days_of_week as number[])].sort()).toEqual([
+      1, 3, 5,
+    ]);
+  });
+
+  it("makes a public habit private again on edit", async () => {
+    const user = userEvent.setup();
+    editForm({ is_public: true });
+    await user.click(publicBox());
+    expect(publicBox()).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(lastUpdate()).toMatchObject({ is_public: false });
+  });
+});
