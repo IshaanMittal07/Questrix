@@ -47,7 +47,7 @@ function invalid(e: z.ZodError) {
 
 function fromDb(error: PgError) {
   switch (error.code) {
-    case "QX301":
+    case "QX310":
       return fail(
         "at_cap",
         "You can have up to 10 routines. Delete one first.",
@@ -56,7 +56,12 @@ function fromDb(error: PgError) {
       return fail("not_found", "That routine doesn't exist any more.");
     case "28000":
       return fail("signed_out", "You're signed out.");
-    case "QX302":
+    case "QX312":
+      return fail(
+        "invalid",
+        "None of this routine's habits are active, so there's nothing to copy.",
+      );
+    case "QX311":
       return fail(
         "invalid",
         "A step's habit was archived or changed. Refresh and try again.",

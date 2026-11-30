@@ -324,6 +324,24 @@ describe("RoutineForm (edit)", { timeout: 20_000 }, () => {
     expect(push).toHaveBeenCalledWith("/today");
   });
 
+  it("labels a saved timer under a minute in seconds", () => {
+    render(
+      <RoutineForm
+        habits={HABITS}
+        initial={{
+          ...initial,
+          steps: [{ ...initial.steps[0], durationSeconds: 45 }],
+        }}
+      />,
+    );
+    expect(
+      within(screen.getByLabelText("Timer for Skincare")).getByRole("option", {
+        name: "45 s",
+        selected: true,
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("keeps a saved timer that isn't on the list as its own option", async () => {
     const user = userEvent.setup();
     render(

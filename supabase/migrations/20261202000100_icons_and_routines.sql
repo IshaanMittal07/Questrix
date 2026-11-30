@@ -212,9 +212,9 @@ revoke all on function public.routine_rate_limit(uuid) from public, anon, authen
  * Create (p_id null) or replace a routine and its steps, for the caller.
  * p_steps: [{"habit_id": uuid, "duration_seconds": int|null}, ...] in order.
  * Steps must be the caller's active habits, 1 to 12 of them, each once. At
- * most 10 routines. Errors: 28000 not signed in, 22023 bad input, QX302 a
+ * most 10 routines. Errors: 28000 not signed in, 22023 bad input, QX311 a
  * step isn't one of the caller's active habits (or repeats one, or has a bad
- * timer), P0002 no such routine, QX301 routine limit, QX001 too many writes
+ * timer), P0002 no such routine, QX310 routine limit, QX001 too many writes
  * this hour.
  */
 create function public.save_routine(
@@ -277,13 +277,13 @@ begin
          and ((s ->> 'duration_seconds')::numeric not between 10 and 3600
               or (s ->> 'duration_seconds')::numeric <> trunc((s ->> 'duration_seconds')::numeric))) then
     raise exception 'Steps must be your active habits, each once, with a timer of 10 s to 60 min'
-      using errcode = 'QX302';
+      using errcode = 'QX311';
   end if;
 
   if v_id is null then
     select count(*) into v_count from public.routines where user_id = v_uid;
     if v_count >= 10 then
-      raise exception 'You can have up to 10 routines' using errcode = 'QX301';
+      raise exception 'You can have up to 10 routines' using errcode = 'QX310';
     end if;
     insert into public.routines (user_id, name, icon, template_key, sort_order)
     values (v_uid, v_name, p_icon, p_template_key,
@@ -309,7 +309,11 @@ begin
 end;
 $$;
 
-/** Copy one of the caller's routines with its steps; the limit applies. */
+/**
+ * Copy one of the caller's routines with its active steps, renumbered; the
+ * limit applies. Errors: P0002, QX310 routine limit, QX312 no active step to
+ * copy, QX001 too many writes this hour.
+ */
 create function public.duplicate_routine(p_id uuid)
 returns uuid
 language plpgsql
@@ -330,14 +334,14 @@ begin
     raise exception 'Routine not found' using errcode = 'P0002';
   end if;
   if (select count(*) from public.routines where user_id = v_uid) >= 10 then
-    raise exception 'You can have up to 10 routines' using errcode = 'QX301';
+    raise exception 'You can have up to 10 routines' using errcode = 'QX310';
   end if;
   -- Only steps whose habit is still active, as save_routine would accept.
   if not exists (
        select 1 from public.routine_steps rs
        join public.habits h on h.id = rs.habit_id and h.archived_at is null
        where rs.routine_id = p_id) then
-    raise exception 'This routine has no active steps to copy' using errcode = 'QX302';
+    raise exception 'This routine has no active steps to copy' using errcode = 'QX312';
   end if;
   perform public.routine_rate_limit(v_uid);
   insert into public.routines (user_id, name, icon, template_key, sort_order)

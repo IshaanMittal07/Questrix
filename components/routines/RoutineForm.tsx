@@ -34,9 +34,11 @@ const DURATIONS = [
 const durationLabel = (s: number) =>
   s === 0
     ? "No timer"
-    : s % 60 === 0
-      ? `${s / 60} min`
-      : `${Math.floor(s / 60)} min ${s % 60} s`;
+    : s < 60
+      ? `${s} s`
+      : s % 60 === 0
+        ? `${s / 60} min`
+        : `${Math.floor(s / 60)} min ${s % 60} s`;
 /** The list, plus a saved value that isn't on it, so the select shows it. */
 const durationOptions = (current: number) =>
   DURATIONS.includes(current)

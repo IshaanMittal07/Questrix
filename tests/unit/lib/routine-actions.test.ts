@@ -86,7 +86,7 @@ beforeEach(() => {
 
 const SQLSTATES: Array<[string, Record<string, unknown>]> = [
   [
-    "QX301",
+    "QX310",
     {
       code: "at_cap",
       error: "You can have up to 10 routines. Delete one first.",
@@ -98,11 +98,19 @@ const SQLSTATES: Array<[string, Record<string, unknown>]> = [
   ],
   ["28000", { code: "signed_out", error: "You're signed out." }],
   [
-    "QX302",
+    "QX311",
     {
       code: "invalid",
       error: "A step's habit was archived or changed. Refresh and try again.",
       field: "steps",
+    },
+  ],
+  [
+    "QX312",
+    {
+      code: "invalid",
+      error:
+        "None of this routine's habits are active, so there's nothing to copy.",
     },
   ],
   ["22023", { code: "invalid", error: "Check the routine's details." }],
