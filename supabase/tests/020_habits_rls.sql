@@ -198,19 +198,19 @@ select throws_ok($$insert into public.habits (title, category, color) values ('x
 select throws_ok($$insert into public.habits (title, category, template_key) values ('x', 'mind', 'Bad Key!')$$,
   '23514', null, 'template keys must be lowercase slugs');
 update public.habits set icon = '  ', description = E' \n' where template_key = 'floss';
-select is((select icon is null and description is null from public.habits where template_key = 'floss'),
-  true, 'blank icons and descriptions are stored as null');
+select is((select icon = 'moon' and description is null from public.habits where template_key = 'floss'),
+  true, 'a blank icon becomes the category default (#121); a blank description is null');
 update public.habits set title = U&'\00A0\200BFlo\2066ss\2069\202E\00AD\00A0' where template_key = 'floss';
 select is((select title from public.habits where template_key = 'floss'), 'Floss',
   'zero-width, bidi (incl. isolates), soft-hyphen and no-break characters are stripped from titles');
 select throws_ok($$insert into public.habits (title, category) values (U&'\200B\2067\FEFF', 'mind')$$,
   '23514', null, 'a title of only invisible characters is rejected');
-update public.habits set description = U&'\200B\2066', icon = E'\n' where template_key = 'floss';
-select is((select description is null and icon is null from public.habits where template_key = 'floss'),
-  true, 'descriptions and icons get the same invisible-character cleaning');
-update public.habits set icon = U&'\+01F9D8\200D\2640\FE0F' where template_key = 'floss';
-select is((select icon from public.habits where template_key = 'floss'), U&'\+01F9D8\200D\2640\FE0F',
-  'a ZWJ emoji icon is kept intact');
+update public.habits set description = U&'\200B\2066', icon = 'tooth' where template_key = 'floss';
+select is((select description is null and icon = 'tooth' from public.habits where template_key = 'floss'),
+  true, 'descriptions get the invisible-character cleaning; an icon key is kept');
+update public.habits set icon = U&'\+01F9D8\FE0F' where template_key = 'floss';
+select is((select icon from public.habits where template_key = 'floss'), 'lotus',
+  'an old emoji icon maps to its icon key (#121)');
 update public.habits set title = U&'\200D\0645\06CC\200C\062E\0648\0627\0647\0645\200C' where template_key = 'floss';
 select is((select title from public.habits where template_key = 'floss'), U&'\0645\06CC\200C\062E\0648\0627\0647\0645',
   'ZWNJ inside a Persian title is kept; joiners at the ends are trimmed');
@@ -231,8 +231,9 @@ select throws_ok($$update public.habits set sort_order = 10001 where template_ke
 select throws_ok($$update public.habits set sort_order = -1 where template_key = 'floss'$$,
   '23514', null, 'negative sort_order is rejected');
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
-select throws_ok($$insert into public.habits (title, category, icon) values ('x', 'mind', repeat('i', 33))$$,
-  '23514', null, 'an icon over 32 characters is rejected');
+update public.habits set icon = repeat('i', 33) where template_key = 'floss';
+select is((select icon from public.habits where template_key = 'floss'), 'moon',
+  'an unknown icon becomes the category default');
 
 -- ── 20-active cap ───────────────────────────────────────────────────────────
 -- Alice has 4 active habits (a1, a2, floss, len60). Fill up to 20.

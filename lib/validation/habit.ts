@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CATEGORY_DEFAULT_ICON, HABIT_ICON_KEYS } from "@/lib/habits/icon-art";
 
 import { Constants } from "@/lib/supabase/types";
 
@@ -106,7 +107,8 @@ const editableFields = {
   description: optionalText(HABIT_LIMITS.descriptionMax),
   category: z.enum(Constants.public.Enums.habit_category),
   difficulty: z.enum(Constants.public.Enums.habit_difficulty),
-  icon: optionalText(HABIT_LIMITS.iconMax),
+  // #121: a key from the Questrix icon set, never free text or emoji.
+  icon: z.enum(HABIT_ICON_KEYS, "Pick an icon from the set"),
   color: z.enum(HABIT_COLORS).nullable(),
   days_of_week: habitDaysSchema,
   target_per_day: z
@@ -138,22 +140,30 @@ export const habitFieldsSchema = z.strictObject(editableFields);
  * checks array sizes before de-duplicating. Never use it with upsert: that
  * needs UPDATE on every column.
  */
-export const habitCreateSchema = z.strictObject({
-  ...editableFields,
-  difficulty: editableFields.difficulty.default("medium"),
-  color: editableFields.color.optional(),
-  days_of_week: editableFields.days_of_week.default([0, 1, 2, 3, 4, 5, 6]),
-  target_per_day: editableFields.target_per_day.default(1),
-  reminder_times: editableFields.reminder_times.default([]),
-  reminders_enabled: editableFields.reminders_enabled.default(true),
-  kind: editableFields.kind.default("scheduled"),
-  is_public: editableFields.is_public.default(false),
-  // Untrusted analytics only (DECISIONS § Phase 3).
-  template_key: z
-    .string()
-    .regex(/^[a-z0-9_]{1,40}$/)
-    .optional(),
-});
+export const habitCreateSchema = z
+  .strictObject({
+    ...editableFields,
+    difficulty: editableFields.difficulty.default("medium"),
+    color: editableFields.color.optional(),
+    days_of_week: editableFields.days_of_week.default([0, 1, 2, 3, 4, 5, 6]),
+    target_per_day: editableFields.target_per_day.default(1),
+    reminder_times: editableFields.reminder_times.default([]),
+    reminders_enabled: editableFields.reminders_enabled.default(true),
+    kind: editableFields.kind.default("scheduled"),
+    is_public: editableFields.is_public.default(false),
+    // The server fills the category's default when it's left out (#121).
+    icon: editableFields.icon.optional(),
+    // Untrusted analytics only (DECISIONS § Phase 3).
+    template_key: z
+      .string()
+      .regex(/^[a-z0-9_]{1,40}$/)
+      .optional(),
+  })
+  // The category's icon when none was picked (the trigger does the same).
+  .transform((v) => ({
+    ...v,
+    icon: v.icon ?? CATEGORY_DEFAULT_ICON[v.category],
+  }));
 
 /**
  * Update payload: any subset of the editable fields, at least one. Keys given

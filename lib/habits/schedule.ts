@@ -109,7 +109,8 @@ export function describeDays(daysOfWeek: readonly number[]) {
   }
   if (set.size === 2 && set.has(0) && set.has(6)) return "Weekends";
   if (set.size === 0) return "No days";
-  return [1, 2, 3, 4, 5, 6, 0]
+  // Sunday first, as the day picker and week strip (#121).
+  return [0, 1, 2, 3, 4, 5, 6]
     .filter((d) => set.has(d))
     .map((d) => SHORT_NAMES[d])
     .join(", ");

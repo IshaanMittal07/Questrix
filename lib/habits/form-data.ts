@@ -1,3 +1,4 @@
+import { CATEGORY_DEFAULT_ICON, isHabitIconKey } from "@/lib/habits/icon-art";
 import "server-only";
 
 import type {
@@ -63,7 +64,9 @@ export function toFormValues(h: Habit): HabitFormValues {
   return {
     title: h.title,
     description: h.description ?? "",
-    icon: h.icon ?? "",
+    icon: isHabitIconKey(h.icon)
+      ? h.icon
+      : CATEGORY_DEFAULT_ICON[h.category as HabitCategory],
     category: h.category as HabitCategory,
     difficulty: h.difficulty,
     color: h.color,
