@@ -276,7 +276,7 @@ describe("HabitList summaries and accents", () => {
   it.each([
     [{ days_of_week: [1, 2, 3, 4, 5] }, "Weekdays"],
     [{ days_of_week: [0, 6] }, "Weekends"],
-    [{ days_of_week: [3, 1, 0] }, "Mon, Wed, Sun"],
+    [{ days_of_week: [3, 1, 0] }, "Sun, Mon, Wed"],
     [{ days_of_week: [] }, "No days"],
     [{ target_per_day: 2 }, "Every day · 2× a day"],
     [{ reminder_times: ["07:15:00"] }, "Every day · 07:15"],
@@ -335,19 +335,30 @@ describe("HabitList summaries and accents", () => {
     expect(cardOf("Delta").className).not.toMatch(/not-a-colour/);
   });
 
-  it("shows the icon, or a bullet, hidden from screen readers", () => {
+  it("draws the icon key, or the neutral star, hidden from screen readers", () => {
     render(
       <HabitList
-        active={[habit("a", "Alpha", { icon: "📖" }), habit("b", "Bravo")]}
-        archived={[]}
+        active={[
+          habit("a", "Alpha", { icon: "book" }),
+          habit("b", "Bravo"),
+          habit("c", "Charlie", { icon: String.fromCodePoint(0x1f4d6) }),
+        ]}
+        archived={[habit("d", "Delta", { icon: "plant" })]}
       />,
     );
-    const icon = within(cardOf("Alpha")).getByText("📖");
-    expect(icon).toHaveAttribute("aria-hidden", "true");
-    expect(within(cardOf("Bravo")).getByText("•")).toHaveAttribute(
-      "aria-hidden",
-      "true",
+    const iconOf = (el: HTMLElement) => el.querySelector("svg[data-icon]");
+    expect(iconOf(cardOf("Alpha"))).toHaveAttribute("data-icon", "book");
+    expect(iconOf(cardOf("Alpha"))).toHaveAttribute("aria-hidden", "true");
+    // #121: no icon, or an old emoji, draws the neutral star.
+    expect(iconOf(cardOf("Bravo"))).toHaveAttribute("data-icon", "star");
+    expect(iconOf(cardOf("Charlie"))).toHaveAttribute("data-icon", "star");
+    expect(cardOf("Charlie")).not.toHaveTextContent(
+      String.fromCodePoint(0x1f4d6),
     );
+    const archived = screen.getByRole("list", { name: "Archived habits" });
+    const svg = archived.querySelector("svg[data-icon]");
+    expect(svg).toHaveAttribute("data-icon", "plant");
+    expect(svg).toHaveAttribute("aria-hidden", "true");
   });
 
   it("has no archived section when nothing is archived", () => {

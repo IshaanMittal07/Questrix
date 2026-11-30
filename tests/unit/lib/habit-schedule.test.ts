@@ -185,18 +185,20 @@ describe("describeDays", () => {
     [[1, 2, 3, 4, 5], "Weekdays"],
     [[6, 0], "Weekends"],
     [[5, 3, 1], "Mon, Wed, Fri"],
-    [[0, 1], "Mon, Sun"],
+    [[0, 1], "Sun, Mon"],
     [[1, 1, 2], "Mon, Tue"],
     [[2], "Tue"],
     // Near-misses of the named sets fall back to the list.
     [[1, 2, 3, 4, 5, 6], "Mon, Tue, Wed, Thu, Fri, Sat"],
-    [[0, 1, 2, 3, 4], "Mon, Tue, Wed, Thu, Sun"],
+    [[0, 1, 2, 3, 4], "Sun, Mon, Tue, Wed, Thu"],
     [[1, 2, 3, 4, 5, 6, 6], "Mon, Tue, Wed, Thu, Fri, Sat"],
     [[0, 0, 6, 6], "Weekends"],
     [[0], "Sun"],
+    // #121: Sunday first, as the day picker and the week strip.
+    [[6, 3, 0], "Sun, Wed, Sat"],
     // Out-of-range entries are ignored rather than counted toward a set.
     [[1, 2, 3, 4, 5, 7], "Weekdays"],
-    [[0, 1, 2, 3, 4, 5, 7], "Mon, Tue, Wed, Thu, Fri, Sun"],
+    [[0, 1, 2, 3, 4, 5, 7], "Sun, Mon, Tue, Wed, Thu, Fri"],
     [[-1, 6], "Sat"],
     [[], "No days"],
   ])("%j -> %j", (days, label) => {

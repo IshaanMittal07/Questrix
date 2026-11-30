@@ -1,0 +1,326 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { StepChoice } from "@/components/routines/RoutineForm";
+import type { RoutineView } from "@/lib/routines/types";
+
+const saveRoutine = vi.fn();
+vi.mock("@/lib/routines/actions", () => ({
+  saveRoutine: (...a: unknown[]) => saveRoutine(...a),
+}));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
+const { RoutineForm } = await import("@/components/routines/RoutineForm");
+
+const choice = (
+  id: string,
+  title: string,
+  category: string,
+  template_key: string | null = null,
+): StepChoice => ({ id, title, icon: "book", category, template_key });
+
+const HABITS: StepChoice[] = [
+  choice("plan", "Plan top 3", "career", "plan_top_3"),
+  choice("water", "Drink water", "nutrition", "drink_water"),
+  choice("stretch", "Stretch", "fitness", "stretch"),
+  choice("cream", "Skincare", "self_care"),
+  choice("money", "Log spending", "finance"),
+];
+
+const stepTitles = () =>
+  within(screen.getByTestId("routine-steps"))
+    .getAllByRole("listitem")
+    .map((li) => li.querySelector(".truncate")?.textContent);
+const lastSave = () => saveRoutine.mock.calls.at(-1)!;
+const name = () => screen.getByLabelText("Name", { exact: true });
+const addSelect = () => screen.getByLabelText("Habit to add");
+
+beforeEach(() => {
+  saveRoutine.mockReset();
+  saveRoutine.mockResolvedValue({ ok: true, data: { id: "new" } });
+  push.mockReset();
+});
+
+describe("RoutineForm (create)", { timeout: 20_000 }, () => {
+  it("starts empty, with templates and the sun icon", () => {
+    render(<RoutineForm habits={HABITS} />);
+    expect(
+      screen.getByRole("heading", { name: "Start from a template" }),
+    ).toBeInTheDocument();
+    expect(name()).toHaveValue("");
+    expect(screen.getByRole("radio", { name: "Morning" })).toBeChecked();
+    expect(screen.getByText(/No steps yet/)).toBeInTheDocument();
+    expect(screen.getByText(/0 of 12/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Create routine" }),
+    ).toBeInTheDocument();
+  });
+
+  it("fills name, icon and suggested steps from a template", async () => {
+    const user = userEvent.setup();
+    render(<RoutineForm habits={HABITS} />);
+    const tpl = screen.getByRole("button", { name: /Morning reset/ });
+    await user.click(tpl);
+    expect(tpl).toHaveAttribute("aria-pressed", "true");
+    expect(name()).toHaveValue("Morning reset");
+    expect(screen.getByRole("radio", { name: "Morning" })).toBeChecked();
+    // Template matches in its order, then its categories (self_care, health).
+    expect(stepTitles()).toEqual([
+      "Drink water",
+      "Stretch",
+      "Plan top 3",
+      "Skincare",
+    ]);
+    expect(screen.getByLabelText("Timer for Stretch")).toHaveValue("300");
+    expect(screen.getByLabelText("Timer for Drink water")).toHaveValue("0");
+    expect(
+      screen.getByText(/Filled in from Morning reset with 4 of your habits/),
+    ).toHaveAttribute("role", "status");
+
+    await user.click(screen.getByRole("button", { name: "Create routine" }));
+    expect(saveRoutine).toHaveBeenCalledTimes(1);
+    expect(lastSave()).toEqual([
+      null,
+      {
+        name: "Morning reset",
+        icon: "sun",
+        template_key: "morning",
+        steps: [
+          { habit_id: "water", duration_seconds: null },
+          { habit_id: "stretch", duration_seconds: 300 },
+          { habit_id: "plan", duration_seconds: null },
+          { habit_id: "cream", duration_seconds: null },
+        ],
+      },
+    ]);
+    expect(push).toHaveBeenCalledWith("/today");
+  });
+
+  it("says so when no habit matches a template", async () => {
+    const user = userEvent.setup();
+    render(
+      <RoutineForm habits={[choice("money", "Log spending", "finance")]} />,
+    );
+    await user.click(screen.getByRole("button", { name: /Workout/ }));
+    expect(name()).toHaveValue("Workout");
+    expect(screen.getByRole("radio", { name: "Weights" })).toBeChecked();
+    expect(
+      screen.getByText(/None of your habits match yet/),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("routine-steps")).toBeNull();
+  });
+
+  it("adds, reorders, times and removes steps, then saves them in order", async () => {
+    const user = userEvent.setup();
+    render(<RoutineForm habits={HABITS} />);
+    await user.type(name(), "My mornings");
+    const add = screen.getByRole("button", { name: "Add step" });
+    expect(add).toBeDisabled();
+    for (const v of ["water", "stretch", "money"]) {
+      await user.selectOptions(addSelect(), v);
+      await user.click(add);
+    }
+    expect(stepTitles()).toEqual(["Drink water", "Stretch", "Log spending"]);
+    expect(screen.getByText(/3 of 12/)).toBeInTheDocument();
+    // An added habit leaves the picker.
+    expect(
+      within(addSelect()).queryByRole("option", { name: "Drink water" }),
+    ).toBeNull();
+    expect(addSelect()).toHaveValue("");
+
+    expect(
+      screen.getByRole("button", { name: "Move Drink water up" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Move Log spending down" }),
+    ).toBeDisabled();
+    await user.click(
+      screen.getByRole("button", { name: "Move Log spending up" }),
+    );
+    expect(stepTitles()).toEqual(["Drink water", "Log spending", "Stretch"]);
+    await user.click(
+      screen.getByRole("button", { name: "Move Drink water down" }),
+    );
+    expect(stepTitles()).toEqual(["Log spending", "Drink water", "Stretch"]);
+
+    await user.selectOptions(screen.getByLabelText("Timer for Stretch"), "600");
+    await user.selectOptions(
+      screen.getByLabelText("Timer for Stretch"),
+      "1200",
+    );
+    await user.selectOptions(
+      screen.getByLabelText("Timer for Drink water"),
+      "60",
+    );
+    await user.selectOptions(
+      screen.getByLabelText("Timer for Drink water"),
+      "0",
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Remove Log spending" }),
+    );
+    expect(stepTitles()).toEqual(["Drink water", "Stretch"]);
+    // Removed, so it can be added again.
+    expect(
+      within(addSelect()).getByRole("option", { name: "Log spending" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Water" }));
+    await user.click(screen.getByRole("button", { name: "Create routine" }));
+    expect(lastSave()).toEqual([
+      null,
+      {
+        name: "My mornings",
+        icon: "water",
+        template_key: null,
+        steps: [
+          { habit_id: "water", duration_seconds: null },
+          { habit_id: "stretch", duration_seconds: 1200 },
+        ],
+      },
+    ]);
+  });
+
+  it("offers each habit once, and says when all are steps", async () => {
+    const user = userEvent.setup();
+    render(<RoutineForm habits={HABITS.slice(0, 2)} />);
+    for (const v of ["plan", "water"]) {
+      await user.selectOptions(addSelect(), v);
+      await user.click(screen.getByRole("button", { name: "Add step" }));
+    }
+    expect(addSelect()).toBeDisabled();
+    expect(
+      within(addSelect()).getByRole("option", {
+        name: "Every habit is a step",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("stops at 12 steps", async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 13 }, (_, i) =>
+      choice(`h${i}`, `Habit ${i}`, "other"),
+    );
+    render(<RoutineForm habits={many} />);
+    for (let i = 0; i < 12; i++) {
+      await user.selectOptions(addSelect(), `h${i}`);
+      await user.click(screen.getByRole("button", { name: "Add step" }));
+    }
+    expect(screen.getByText(/12 of 12/)).toBeInTheDocument();
+    expect(addSelect()).toBeDisabled();
+    expect(
+      within(addSelect()).getByRole("option", { name: "This routine is full" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add step" })).toBeDisabled();
+  });
+
+  it("links to adding a habit when there are none", () => {
+    render(<RoutineForm habits={[]} />);
+    expect(screen.getByRole("link", { name: "Add a habit" })).toHaveAttribute(
+      "href",
+      "/habits/new",
+    );
+    expect(screen.queryByLabelText("Habit to add")).toBeNull();
+  });
+
+  it("shows a name error on the name and focuses it", async () => {
+    const user = userEvent.setup();
+    saveRoutine.mockResolvedValueOnce({
+      ok: false,
+      code: "invalid",
+      error: "Give the routine a name",
+      field: "name",
+    });
+    render(<RoutineForm habits={HABITS} />);
+    await user.click(screen.getByRole("button", { name: "Create routine" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Give the routine a name",
+    );
+    expect(name()).toHaveFocus();
+    expect(name()).toHaveAttribute("aria-invalid", "true");
+    expect(name()).toHaveAccessibleDescription("Give the routine a name");
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("focuses the step picker on a steps error", async () => {
+    const user = userEvent.setup();
+    saveRoutine.mockResolvedValueOnce({
+      ok: false,
+      code: "invalid",
+      error: "A step's habit was archived or changed. Refresh and try again.",
+      field: "steps",
+    });
+    render(<RoutineForm habits={HABITS} />);
+    await user.type(name(), "R");
+    await user.click(screen.getByRole("button", { name: "Create routine" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /archived or changed/,
+    );
+    expect(addSelect()).toHaveFocus();
+    expect(name()).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("shows a network error", async () => {
+    const user = userEvent.setup();
+    saveRoutine.mockRejectedValueOnce(new Error("offline"));
+    render(<RoutineForm habits={HABITS} />);
+    await user.click(screen.getByRole("button", { name: "Create routine" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't reach the server. Try again.",
+    );
+  });
+});
+
+describe("RoutineForm (edit)", { timeout: 20_000 }, () => {
+  const initial: RoutineView = {
+    id: "r1",
+    name: "Evening",
+    icon: "moon",
+    templateKey: "evening",
+    steps: [
+      {
+        habitId: "cream",
+        title: "Skincare",
+        icon: "book",
+        kind: "scheduled",
+        targetPerDay: 1,
+        durationSeconds: 120,
+      },
+      {
+        habitId: "plan",
+        title: "Plan top 3",
+        icon: "book",
+        kind: "scheduled",
+        targetPerDay: 1,
+        durationSeconds: null,
+      },
+    ],
+  };
+
+  it("pre-fills, hides templates and saves by id", async () => {
+    const user = userEvent.setup();
+    render(<RoutineForm habits={HABITS} initial={initial} />);
+    expect(screen.queryByText("Start from a template")).toBeNull();
+    expect(name()).toHaveValue("Evening");
+    expect(screen.getByRole("radio", { name: "Wind down" })).toBeChecked();
+    expect(stepTitles()).toEqual(["Skincare", "Plan top 3"]);
+    expect(screen.getByLabelText("Timer for Skincare")).toHaveValue("120");
+    await user.click(screen.getByRole("button", { name: "Save routine" }));
+    expect(lastSave()).toEqual([
+      "r1",
+      {
+        name: "Evening",
+        icon: "moon",
+        template_key: "evening",
+        steps: [
+          { habit_id: "cream", duration_seconds: 120 },
+          { habit_id: "plan", duration_seconds: null },
+        ],
+      },
+    ]);
+    expect(push).toHaveBeenCalledWith("/today");
+  });
+});

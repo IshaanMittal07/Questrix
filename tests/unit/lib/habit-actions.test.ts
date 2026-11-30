@@ -94,6 +94,8 @@ describe("createHabit", () => {
     expect(op("insert")?.[1]).toEqual({
       title: "Read 20 pages",
       category: "learning",
+      // #121: no icon given, so the category's default.
+      icon: "book",
       difficulty: "medium",
       days_of_week: [1, 3],
       target_per_day: 1,
@@ -104,6 +106,25 @@ describe("createHabit", () => {
     });
     expect(revalidatePath).toHaveBeenCalledWith("/habits");
     expect(revalidatePath).toHaveBeenCalledWith("/today");
+  });
+
+  it("sends a picked icon key and refuses an emoji (#121)", async () => {
+    results = [{ data: { id: ID } }];
+    await actions.createHabit({ ...valid, icon: "puzzle" });
+    expect(op("insert")?.[1]).toMatchObject({ icon: "puzzle" });
+
+    calls.length = 0;
+    const res = await actions.createHabit({
+      ...valid,
+      icon: String.fromCodePoint(0x1f4da),
+    });
+    expect(res).toEqual({
+      ok: false,
+      code: "invalid",
+      error: "Pick an icon from the set",
+      field: "icon",
+    });
+    expect(calls).toEqual([]);
   });
 
   it("rejects server-owned fields without touching the database", async () => {

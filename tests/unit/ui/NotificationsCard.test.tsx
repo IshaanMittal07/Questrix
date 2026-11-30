@@ -38,7 +38,7 @@ const habits: ReminderHabit[] = [
   {
     id: "h3",
     title: "Water",
-    icon: "W",
+    icon: "water",
     reminderTimes: ["12:15"],
     remindersEnabled: false,
   },
@@ -99,9 +99,14 @@ describe("NotificationsCard", () => {
     expect(items[0]).toHaveAccessibleName("Read");
     expect(items[0]).toHaveAccessibleDescription("08:00, 21:30");
     expect(items[0]).toHaveAttribute("aria-checked", "true");
-    // The emoji shows, but isn't read as part of the name.
+    // The icon shows (an SVG, #121), but isn't read as part of the name.
     expect(items[1]).toHaveAccessibleName("Water");
-    expect(items[1]).toHaveTextContent(/^W\s*Water/);
+    expect(items[1]).toHaveTextContent(/^Water\s*12:15$/);
+    expect(items[1].querySelector("svg[data-icon]")).toHaveAttribute(
+      "data-icon",
+      "water",
+    );
+    expect(items[0].querySelector("svg[data-icon]")).toBeNull();
     expect(items[1]).toHaveAccessibleDescription("12:15");
     expect(items[1]).toHaveAttribute("aria-checked", "false");
     expect(screen.queryByText(/Stretch/)).toBeNull();

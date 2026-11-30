@@ -1,0 +1,332 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+
+import { isHabitIconKey } from "@/lib/habits/icon-art";
+import { getTemplate, HABIT_TEMPLATES } from "@/lib/habits/templates";
+import {
+  getRoutineTemplate,
+  ROUTINE_TEMPLATES,
+  suggestSteps,
+} from "@/lib/routines/templates";
+import {
+  ROUTINE_LIMITS,
+  stepDetail,
+  type RoutineStepView,
+} from "@/lib/routines/types";
+import { routineIdSchema, routineSaveSchema } from "@/lib/validation/routine";
+
+const ID = "3f1c2a4e-8b7d-4c6e-9a1f-2b3c4d5e6f70";
+const uuid = (n: number) =>
+  `3f1c2a4e-8b7d-4c6e-9a1f-${n.toString(16).padStart(12, "0")}`;
+
+const step = (over: Partial<RoutineStepView> = {}): RoutineStepView => ({
+  habitId: "h1",
+  title: "Read",
+  icon: "book",
+  kind: "scheduled",
+  targetPerDay: 1,
+  durationSeconds: null,
+  ...over,
+});
+
+describe("stepDetail", () => {
+  it.each([
+    [10, "10 s"],
+    [59, "59 s"],
+    [60, "1 min"],
+    [90, "1 min 30 s"],
+    [300, "5 min"],
+    [2700, "45 min"],
+    [3599, "59 min 59 s"],
+    [3600, "60 min"],
+  ])("a %d s timer reads %j", (s, text) => {
+    expect(stepDetail(step({ durationSeconds: s }))).toBe(text);
+  });
+
+  it("falls back to the habit's kind and target", () => {
+    expect(stepDetail(step())).toBe("Once a day");
+    expect(stepDetail(step({ targetPerDay: 3 }))).toBe(
+      `3${String.fromCharCode(0xd7)} a day`,
+    );
+    expect(stepDetail(step({ kind: "anytime" }))).toBe("Checklist");
+    expect(stepDetail(step({ kind: "anytime", targetPerDay: 2 }))).toBe(
+      "Checklist",
+    );
+  });
+
+  it("prefers the timer over the kind", () => {
+    expect(
+      stepDetail(
+        step({ kind: "anytime", targetPerDay: 4, durationSeconds: 600 }),
+      ),
+    ).toBe("10 min");
+  });
+});
+
+describe("ROUTINE_TEMPLATES", () => {
+  it("have unique slug keys, set icons and real habit templates", () => {
+    const keys = ROUTINE_TEMPLATES.map((t) => t.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const t of ROUTINE_TEMPLATES) {
+      expect(t.key).toMatch(/^[a-z0-9_]{1,40}$/);
+      expect(t.name.length).toBeLessThanOrEqual(ROUTINE_LIMITS.nameMax);
+      expect(isHabitIconKey(t.icon)).toBe(true);
+      for (const k of t.habitTemplates) expect(getTemplate(k), k).toBeDefined();
+      for (const [k, s] of Object.entries(t.durations ?? {})) {
+        expect(t.habitTemplates, k).toContain(k);
+        expect(s).toBeGreaterThanOrEqual(ROUTINE_LIMITS.durationMin);
+        expect(s).toBeLessThanOrEqual(ROUTINE_LIMITS.durationMax);
+      }
+      // Each template is a valid save, as is.
+      expect(
+        routineSaveSchema.safeParse({
+          name: t.name,
+          icon: t.icon,
+          template_key: t.key,
+          steps: [{ habit_id: ID, duration_seconds: null }],
+        }).success,
+      ).toBe(true);
+    }
+  });
+
+  it("getRoutineTemplate finds by key", () => {
+    expect(getRoutineTemplate("morning")?.name).toBe("Morning reset");
+    expect(getRoutineTemplate("nope")).toBeUndefined();
+    expect(getRoutineTemplate(null)).toBeUndefined();
+    expect(getRoutineTemplate(undefined)).toBeUndefined();
+  });
+});
+
+describe("suggestSteps", () => {
+  type H = { id: string; category: string; template_key: string | null };
+  const h = (
+    id: string,
+    category: string,
+    template_key: string | null = null,
+  ): H => ({
+    id,
+    category,
+    template_key,
+  });
+  const morning = getRoutineTemplate("morning")!;
+  const workout = getRoutineTemplate("workout")!;
+
+  it("puts habits made from its templates first, in the template's order", () => {
+    const habits = [
+      h("plan", "career", "plan_top_3"),
+      h("water", "nutrition", "drink_water"),
+      h("stretch", "fitness", "stretch"),
+      h("other", "career"),
+    ];
+    expect(suggestSteps(morning, habits).map((s) => s.habit.id)).toEqual([
+      "water",
+      "stretch",
+      "plan",
+    ]);
+  });
+
+  it("then adds habits in its categories, in list order", () => {
+    const habits = [
+      h("care", "self_care"),
+      h("mind", "mind"),
+      h("health", "health"),
+      h("water", "nutrition", "drink_water"),
+    ];
+    expect(suggestSteps(morning, habits).map((s) => s.habit.id)).toEqual([
+      "water",
+      "care",
+      "health",
+    ]);
+  });
+
+  it("never suggests a habit twice", () => {
+    const habits = [
+      h("s1", "fitness", "stretch"),
+      h("s2", "fitness", "stretch"),
+      h("w", "fitness", "workout"),
+    ];
+    const ids = suggestSteps(workout, habits).map((s) => s.habit.id);
+    expect(ids).toEqual(["s1", "w", "s2"]);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("stops at max (6 by default)", () => {
+    const habits = Array.from({ length: 10 }, (_, i) => h(`f${i}`, "fitness"));
+    expect(suggestSteps(workout, habits)).toHaveLength(6);
+    expect(suggestSteps(workout, habits, 2).map((s) => s.habit.id)).toEqual([
+      "f0",
+      "f1",
+    ]);
+    // Template matches beyond max are cut too.
+    const many = HABIT_TEMPLATES.map((t) => h(t.key, t.category, t.key));
+    expect(suggestSteps(morning, many, 3)).toHaveLength(3);
+  });
+
+  it("gives the template's timer to matching habits, else none", () => {
+    const habits = [
+      h("stretch", "fitness", "stretch"),
+      h("workout", "fitness", "workout"),
+      h("walk", "fitness", "go_for_walk"),
+      h("run", "fitness"),
+    ];
+    expect(
+      suggestSteps(workout, habits).map((s) => [s.habit.id, s.durationSeconds]),
+    ).toEqual([
+      ["stretch", 300],
+      ["workout", 2700],
+      ["walk", null],
+      ["run", null],
+    ]);
+  });
+
+  it("suggests nothing when no habit matches", () => {
+    expect(
+      suggestSteps(workout, [h("a", "finance"), h("b", "social")]),
+    ).toEqual([]);
+    expect(suggestSteps(workout, [])).toEqual([]);
+  });
+
+  it("returns the caller's own habit objects", () => {
+    const habits = [{ ...h("x", "fitness"), title: "Run" }];
+    expect(suggestSteps(workout, habits)[0].habit).toBe(habits[0]);
+  });
+});
+
+describe("routineSaveSchema", () => {
+  const valid = {
+    name: "  Morning  ",
+    icon: "sun",
+    template_key: "morning",
+    steps: [
+      { habit_id: uuid(1), duration_seconds: null },
+      { habit_id: uuid(2), duration_seconds: 300 },
+    ],
+  };
+  const issue = (input: unknown) =>
+    routineSaveSchema.safeParse(input).error?.issues[0];
+
+  it("cleans the name and keeps the steps in order", () => {
+    expect(routineSaveSchema.parse(valid)).toEqual({
+      ...valid,
+      name: "Morning",
+    });
+  });
+
+  it("strips invisible characters before measuring the name", () => {
+    const zw = String.fromCharCode(0x200b);
+    expect(
+      routineSaveSchema.parse({ ...valid, name: `${zw}${"n".repeat(40)}${zw}` })
+        .name,
+    ).toBe("n".repeat(40));
+  });
+
+  it.each([
+    [{ name: "   " }, "name", "Give the routine a name"],
+    [{ name: "n".repeat(41) }, "name", "At most 40 characters"],
+    [{ icon: "nope" }, "icon", "Pick an icon from the set"],
+    [
+      { icon: String.fromCodePoint(0x2600) },
+      "icon",
+      "Pick an icon from the set",
+    ],
+    [{ steps: [] }, "steps", "Add at least one step"],
+    [
+      {
+        steps: Array.from({ length: 13 }, (_, i) => ({
+          habit_id: uuid(i + 1),
+          duration_seconds: null,
+        })),
+      },
+      "steps",
+      "At most 12 steps",
+    ],
+    [
+      {
+        steps: [
+          { habit_id: uuid(1), duration_seconds: null },
+          { habit_id: uuid(1), duration_seconds: 60 },
+        ],
+      },
+      "steps",
+      "Each habit can be a step once",
+    ],
+    [
+      { steps: [{ habit_id: uuid(1), duration_seconds: 9 }] },
+      "steps",
+      "A timer is at least 10 seconds",
+    ],
+    [
+      { steps: [{ habit_id: uuid(1), duration_seconds: 3601 }] },
+      "steps",
+      "A timer is at most 60 minutes",
+    ],
+    [
+      { steps: [{ habit_id: "nope", duration_seconds: null }] },
+      "steps",
+      "Pick a habit for each step",
+    ],
+  ])("refuses %j on %s", (over, field, message) => {
+    expect(issue({ ...valid, ...over })).toMatchObject({
+      path: expect.arrayContaining([field]),
+      message,
+    });
+  });
+
+  it.each([
+    [
+      "a fractional timer",
+      { steps: [{ habit_id: uuid(1), duration_seconds: 1.5 }] },
+    ],
+    [
+      "a timer as a string",
+      { steps: [{ habit_id: uuid(1), duration_seconds: "60" }] },
+    ],
+    ["a step with no duration key", { steps: [{ habit_id: uuid(1) }] }],
+    [
+      "an extra step key",
+      { steps: [{ habit_id: uuid(1), duration_seconds: null, points: 9 }] },
+    ],
+    ["an extra key", { user_id: uuid(9) }],
+    ["a bad template key", { template_key: "Morning!" }],
+    ["an empty template key", { template_key: "" }],
+    ["a missing template key", { template_key: undefined }],
+    ["a null icon", { icon: null }],
+  ])("refuses %s", (_, over) => {
+    expect(routineSaveSchema.safeParse({ ...valid, ...over }).success).toBe(
+      false,
+    );
+  });
+
+  it("accepts the bounds: 12 steps, 10 s and 60 min, a null template", () => {
+    const steps = Array.from({ length: 12 }, (_, i) => ({
+      habit_id: uuid(i + 1),
+      duration_seconds: i === 0 ? 10 : i === 1 ? 3600 : null,
+    }));
+    expect(
+      routineSaveSchema.safeParse({ ...valid, template_key: null, steps })
+        .success,
+    ).toBe(true);
+  });
+
+  // Known bug (#121): ids aren't lower-cased (habitIdSchema does), so case
+  // variants of one habit pass here and in save_routine, then hit the unique
+  // index (23505, "Couldn't save"). Flip to it() once fixed.
+  it.fails("refuses one habit id twice in different letter cases", () => {
+    expect(
+      issue({
+        ...valid,
+        steps: [
+          { habit_id: uuid(10), duration_seconds: null },
+          { habit_id: uuid(10).toUpperCase(), duration_seconds: null },
+        ],
+      }),
+    ).toMatchObject({ message: "Each habit can be a step once" });
+  });
+
+  it("routineIdSchema takes only a uuid", () => {
+    expect(routineIdSchema.safeParse(ID).success).toBe(true);
+    for (const v of ["", "x", 1, null, `${ID} `]) {
+      expect(routineIdSchema.safeParse(v).success).toBe(false);
+    }
+  });
+});

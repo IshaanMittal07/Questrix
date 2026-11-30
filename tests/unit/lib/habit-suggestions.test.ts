@@ -22,7 +22,8 @@ import {
   type HabitTemplate,
   templateToHabit,
 } from "@/lib/habits/templates";
-import { cleanHabitText, habitCreateSchema } from "@/lib/validation/habit";
+import { isHabitIconKey } from "@/lib/habits/icon-art";
+import { habitCreateSchema } from "@/lib/validation/habit";
 
 const habit = (over: Partial<ExistingHabit> = {}): ExistingHabit => ({
   title: "Something unrelated",
@@ -49,7 +50,7 @@ const tpl = (over: Partial<HabitTemplate>): HabitTemplate => ({
   title: "Template",
   category: "other",
   difficulty: "easy",
-  icon: "x",
+  icon: "star",
   defaultDays: [0, 1, 2, 3, 4, 5, 6],
   targetPerDay: 1,
   defaultTimes: [],
@@ -90,9 +91,10 @@ describe("template library", () => {
       const parsed = habitCreateSchema.parse(templateToHabit(t));
       expect(parsed.title).toBe(t.title);
       expect(parsed.template_key).toBe(t.key);
-      // Already normalised: the DB trigger won't change what was shown.
-      expect(cleanHabitText(t.icon)).toBe(t.icon);
-      expect([...t.icon]).toHaveLength(1);
+      // #121: a key from the icon set, sent as is, so the DB trigger
+      // (habit_icon_normalize) keeps what was shown.
+      expect(isHabitIconKey(t.icon)).toBe(true);
+      expect(parsed.icon).toBe(t.icon);
       expect(parsed.reminder_times).toEqual(t.defaultTimes);
       expect(parsed.days_of_week).toEqual(t.defaultDays);
       expect(t.tip.length).toBeGreaterThan(0);
