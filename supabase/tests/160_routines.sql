@@ -3,7 +3,7 @@
 -- replacement of steps, the 10-routine limit and their SQLSTATEs.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(94);
+select plan(103);
 
 create function pg_temp.as_user(p_uid uuid) returns void language plpgsql as $$
 begin
@@ -144,22 +144,22 @@ select is((select row(name, icon, template_key)::text from public.routines where
 select is(pg_temp.layout(pg_temp.id('r1')), array['0:3:-', '1:1:-'], 'the steps are replaced, in the new order');
 select throws_ok(format('select public.save_routine(%L, %L, %s, %L)', 'Broken', 'sun',
                         quote_literal(pg_temp.steps(4, 14)) || '::jsonb', pg_temp.id('r1')),
-  'QX302', null, 'an update with an archived habit fails');
+  'QX311', null, 'an update with an archived habit fails');
 select is((select name from public.routines where id = pg_temp.id('r1')) || ' ' || array_to_string(pg_temp.layout(pg_temp.id('r1')), ','),
   'Evening 0:3:-,1:1:-', 'and changes nothing');
 
 -- ── Validation (22023) ──────────────────────────────────────────────────────
 select throws_ok(format('select public.save_routine(%L, %L, %L::jsonb)', 'x', 'sun',
                         jsonb_build_array(jsonb_build_object('habit_id', pg_temp.hb()))),
-  'QX302', null, 'another user''s habit is refused');
-select throws_ok($$select public.save_routine('x', 'sun', pg_temp.steps(14))$$, 'QX302', null, 'an archived habit is refused');
-select throws_ok($$select public.save_routine('x', 'sun', pg_temp.steps(1, 2, 1))$$, 'QX302', null, 'a habit twice is refused');
+  'QX311', null, 'another user''s habit is refused');
+select throws_ok($$select public.save_routine('x', 'sun', pg_temp.steps(14))$$, 'QX311', null, 'an archived habit is refused');
+select throws_ok($$select public.save_routine('x', 'sun', pg_temp.steps(1, 2, 1))$$, 'QX311', null, 'a habit twice is refused');
 select throws_ok(format('select public.save_routine(%L, %L, %L::jsonb)', 'x', 'sun',
                         jsonb_build_array(jsonb_build_object('habit_id', '16a00000-0000-0000-0000-000000000099'))),
-  'QX302', null, 'a habit that doesn''t exist is refused');
-select throws_ok($$select public.save_routine('x', 'sun', '[{"habit_id": "not-a-uuid"}]'::jsonb)$$, 'QX302', null,
+  'QX311', null, 'a habit that doesn''t exist is refused');
+select throws_ok($$select public.save_routine('x', 'sun', '[{"habit_id": "not-a-uuid"}]'::jsonb)$$, 'QX311', null,
   'a habit id that isn''t a uuid is refused');
-select throws_ok($$select public.save_routine('x', 'sun', '[{"duration_seconds": 60}]'::jsonb)$$, 'QX302', null,
+select throws_ok($$select public.save_routine('x', 'sun', '[{"duration_seconds": 60}]'::jsonb)$$, 'QX311', null,
   'a step with no habit is refused');
 select throws_ok($$select public.save_routine('x', 'sun', '["16a00000-0000-0000-0000-000000000001"]'::jsonb)$$, '22023', null,
   'a step that isn''t an object is refused');
@@ -168,11 +168,11 @@ select throws_ok($$select public.save_routine('x', 'sun', '{}'::jsonb)$$, '22023
 select throws_ok($$select public.save_routine('x', 'sun', null)$$, '22023', null, 'null steps are refused');
 select throws_ok($$select public.save_routine('x', 'sun', pg_temp.steps(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13))$$,
   '22023', null, '13 steps are refused');
-select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('5'))$$, 'QX302', null, 'a 5 s timer is refused');
-select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('9'))$$, 'QX302', null, 'a 9 s timer is refused');
-select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('3601'))$$, 'QX302', null, 'a 3601 s timer is refused');
-select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('1.5'))$$, 'QX302', null, 'a fractional timer is refused');
-select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('-60'))$$, 'QX302', null, 'a negative timer is refused');
+select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('5'))$$, 'QX311', null, 'a 5 s timer is refused');
+select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('9'))$$, 'QX311', null, 'a 9 s timer is refused');
+select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('3601'))$$, 'QX311', null, 'a 3601 s timer is refused');
+select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('1.5'))$$, 'QX311', null, 'a fractional timer is refused');
+select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('-60'))$$, 'QX311', null, 'a negative timer is refused');
 select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('"60"'))$$, '22023', null, 'a timer as a string is refused');
 select throws_ok($$select public.save_routine('x', 'nope', pg_temp.steps(1))$$, '22023', null, 'an icon outside the set is refused');
 select throws_ok($$select public.save_routine('x', U&'\2600', pg_temp.steps(1))$$, '22023', null, 'an emoji icon is refused');
@@ -263,8 +263,8 @@ insert into ids select 'c10', public.save_routine('C10', 'chat', jsonb_build_arr
 select is((select count(*)::int from public.routines), 10, 'a user can have 10 routines');
 select throws_ok(format('select public.save_routine(%L, %L, %L::jsonb)', 'C11', 'chat',
                         jsonb_build_array(jsonb_build_object('habit_id', pg_temp.hc()))),
-  'QX301', null, 'the 11th is QX301');
-select throws_ok(format('select public.duplicate_routine(%L)', pg_temp.id('c10')), 'QX301', null,
+  'QX310', null, 'the 11th is QX310');
+select throws_ok(format('select public.duplicate_routine(%L)', pg_temp.id('c10')), 'QX310', null,
   'and so is duplicating at the limit');
 select lives_ok(format('select public.save_routine(%L, %L, %L::jsonb, %L)', 'C10 edited', 'chat',
                        jsonb_build_array(jsonb_build_object('habit_id', pg_temp.hc())), pg_temp.id('c10')),
@@ -293,7 +293,7 @@ select ok((select not (j::text like '%Bob%') from ex), 'and nothing of another u
 select throws_ok(format('select public.save_routine(%L, %L, %L::jsonb)', 'Case', 'sun',
                         jsonb_build_array(jsonb_build_object('habit_id', pg_temp.ha(2)::text),
                                           jsonb_build_object('habit_id', upper(pg_temp.ha(2)::text)))),
-  'QX302', null, 'the same habit in two letter cases is refused as bad input');
+  'QX311', null, 'the same habit in two letter cases is refused as bad input');
 select lives_ok($$select public.save_routine('Decimal', 'sun', pg_temp.timed('600.0'))$$,
   'a whole-number timer written as 600.0 is accepted');
 
@@ -319,6 +319,41 @@ select lives_ok(format('select public.save_routine(%L, %L, %L::jsonb, %L)', 'Rat
                        jsonb_build_array(jsonb_build_object('habit_id', pg_temp.hc())),
                        (select id from public.routines where user_id = pg_temp.c() order by created_at limit 1)),
   'a new hour starts a new budget (an edit of one of the 10)');
+
+-- ── duplicate_routine copies active steps only; names and limits ────────────
+select pg_temp.as_user(pg_temp.a());
+insert into ids select 'd1', public.save_routine(repeat('n', 32) || ' tail', 'sun', pg_temp.steps(6, 7, 8));
+insert into ids select 'd3', public.save_routine('Only nine', 'sun', pg_temp.steps(9));
+select pg_temp.as_postgres();
+update public.habits set archived_at = now() where id in (pg_temp.ha(7), pg_temp.ha(9));
+select pg_temp.as_user(pg_temp.a());
+insert into ids select 'd2', public.duplicate_routine(pg_temp.id('d1'));
+select is(pg_temp.layout(pg_temp.id('d2')), array['0:6:-', '1:8:-'],
+  'a copy skips steps whose habit is archived and renumbers the rest');
+select is((select name from public.routines where id = pg_temp.id('d2')), repeat('n', 32) || ' (copy)',
+  'the copy''s name is trimmed before " (copy)"');
+select throws_ok(format('select public.duplicate_routine(%L)', pg_temp.id('d3')), 'QX312', null,
+  'a routine with no active step can''t be copied');
+select throws_ok(format('select public.save_routine(%L, %L, %L::jsonb)', repeat('x', 401), 'sun', pg_temp.steps(1)),
+  '22023', null, 'a raw name over 400 characters is refused before cleaning');
+
+-- The write budget: the 60th write is fine, the 61st (save or copy) isn't,
+-- and a refused write doesn't use any.
+select pg_temp.as_postgres();
+insert into public.routine_rate (user_id, window_start, calls) values (pg_temp.a(), now(), 59)
+on conflict (user_id) do update set window_start = now(), calls = 59;
+select pg_temp.as_user(pg_temp.a());
+select lives_ok(format('select public.save_routine(%L, %L, %L::jsonb, %L)', 'Edit 60', 'sun', pg_temp.steps(1), pg_temp.id('d1')),
+  'the 60th write in an hour is fine');
+select throws_ok(format('select public.duplicate_routine(%L)', pg_temp.id('d1')), 'QX001', null,
+  'the 61st is refused, a copy as well as a save');
+select throws_ok(format('select public.save_routine(%L, %L, %L::jsonb, %L)', 'Edit 61', 'sun', pg_temp.steps(1), pg_temp.id('d1')),
+  'QX001', null, 'and a save');
+select pg_temp.as_postgres();
+select is((select calls from public.routine_rate where user_id = pg_temp.a()), 60,
+  'refused writes leave the count at 60');
+select is((select name from public.routines where id = pg_temp.id('d1')), 'Edit 60',
+  'and change nothing');
 
 select * from finish();
 rollback;

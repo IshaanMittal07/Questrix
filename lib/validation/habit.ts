@@ -136,7 +136,8 @@ const editableFields = {
 };
 
 /**
- * Every editable field, required and strict: the base for per-field checks in
+ * Every editable field, strict (all required except icon, which drops a non-key
+ * value; #121): the base for per-field checks in
  * actions and shared form fields. The schemas take typed values (numbers,
  * booleans, arrays), not FormData strings; actions receive plain objects
  * (DECISIONS § Phase 3). Never add z.coerce.boolean(): it turns "false" into
