@@ -75,6 +75,7 @@ describe("PostCard public habits", () => {
 
     expect(items[0]).toHaveTextContent("Run 5 km");
     expect(items[0]).toHaveTextContent("5/7 days");
+    expect(items[0]).toHaveTextContent("5 of 7 days");
     expect(items[0]).toHaveTextContent(/12 day streak$/);
     // The flame is decorative; the streak is spelled out for screen readers.
     expect(within(items[0]!).getByText("🔥")).toHaveAttribute(

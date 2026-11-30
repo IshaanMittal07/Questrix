@@ -322,13 +322,17 @@ export function TodayView({
       let msg = `${h.title}: ${e.occurrence} of ${e.target} done. +${e.points_awarded} points. ${streak}-day streak.`;
       // #116: the daily cap cut this award. The completion still counts.
       if (e.points_capped) {
-        msg += ` Daily points cap reached (${e.daily_points_cap ?? ""}). Your streak still counts.`;
+        msg += ` Daily points cap reached (${e.daily_points_cap ?? ""}).`;
+        // #119: a checklist completion never counts toward the streak.
+        if (!e.anytime) msg += " Your streak still counts.";
         // Toast once: on the completion that reached the cap, not each one after.
         const before = (e.points_today ?? 0) - e.points_awarded;
         if (e.daily_points_cap === undefined || before < e.daily_points_cap) {
           toast({
             title: "Daily points cap reached",
-            description: "Completions still build your streak.",
+            description: e.anytime
+              ? "Completions still count as done."
+              : "Completions still build your streak.",
             tone: "info",
           });
         }

@@ -8,6 +8,7 @@ Plan §6 ([BUILD_PLAN.md](BUILD_PLAN.md)) is the source of truth for the formula
 | ----------------- | ----------------------------------------------------------------------------------------- |
 | Base points       | easy 10 · medium 20 · hard 35 (`base_points`)                                             |
 | Multiplier        | `round(1 + multiplier_step × min(max(streak_after_today, 1), multiplier_cap), 2)`         |
+| Checklist habits  | multiplier 1.00 (base points), still under the daily cap (#119)                           |
 | Points            | `floor(base × multiplier)`; the stored multiplier reproduces the award (formula CHECK)    |
 | Daily cap         | `min(formula, daily_points_cap − points already earned that local day)`, down to 0        |
 | Level             | `floor(sqrt(lifetime_points / 50)) + 1`, so level L starts at `50 × (L − 1)²` points      |
@@ -42,7 +43,8 @@ Two keys are also bounded by CHECK constraints, so raise the constraint before r
 
 - **One counted day.** A day counts on its first completion. The rules (plan §6.2) run then, and the day's before-state is saved for undo.
 - **Days.** A day is the user's local date in `profiles.timezone` (Postgres tzdata). Which habits a day requires is fixed by its snapshot (`daily_schedule`), taken on the day's first engine call or before any edit. Edits only affect days that haven't been snapshotted yet.
-- **Rest days.** A day whose snapshot requires nothing doesn't break the streak.
+- **Rest days.** A day whose snapshot requires nothing doesn't break the streak. A day with only checklist habits is a rest day.
+- **Checklist habits** (`kind = 'anytime'`, #119, DECISIONS H14) are listed every day and never required. They're not in `scheduled_count`. They pay base × 1.00 (under the daily cap), never count a day, spend a freeze or reach a milestone, and have no habit streak. A day a habit spent as a checklist habit is a rest day for its own streak.
 - **Late joiners.** A habit that joins a day after its first snapshot (added, unarchived or rescheduled) earns points, at the multiplier for the streak as it stands, but doesn't count the day (#82).
 - **Missed days.** A scheduled day with no completion is missed, and so is a day with no snapshot (fail closed). Freezes cover missed days one each, spent by the next counted day. If there are more missed days than freezes, or a gap longer than `streak_lookback_days`, the streak resets to 1 and no freezes are spent.
 - **Per-habit streaks** advance when a day's count first reaches the habit's snapshotted target. They have no freezes.
@@ -54,7 +56,7 @@ Two keys are also bounded by CHECK constraints, so raise the constraint before r
 
 - **Why.** Without a cap, 20 habits at target 5 could earn about 3,500 a day and empty the shop in a week. At 200 a day, a typical 5-habit day (about 120) is never capped, day one buys at most one cheap item, and the top items take weeks.
 - **How.** Each completion pays `min(formula, cap − earned today)`. The stored base and multiplier still show the uncapped award, so the CHECK is `points_awarded ≤ floor(base × multiplier)`.
-- **Past the cap** a completion still counts for the day, the streak, habit streaks and milestones. It earns 0 and writes no ledger entry, because ledger deltas are never 0.
+- **Past the cap** a scheduled completion still counts for the day, the streak, habit streaks and milestones. It earns 0 and writes no ledger entry, because ledger deltas are never 0.
 - **Milestones aren't capped.** They need consecutive days, so they can't be farmed.
 - **Undo** reverses only what was awarded, so it frees that much room. Completions that were already capped aren't topped up later.
 - **Timezones.** The cap is per local date. A relived date (after a move west) shares its cap. Moving east can reach a new date early, which is worth at most one or two extra caps over an account's life.
@@ -67,6 +69,7 @@ Two keys are also bounded by CHECK constraints, so raise the constraint before r
 - **Points.** It reverses the award with a negative `undo` ledger entry. `lifetime_points` drops by the same amount.
 - **Emptying the day** restores the streak state saved when the day counted and revokes that day's milestones. Freezes come back as a delta (`streak_freezes_used`), so a freeze gained since survives.
 - **Dropping a habit below its target** restores that habit's streak.
+- **Checklist completions** never keep a day counted, so undoing the day's last scheduled completion empties it even when checklist completions remain.
 - **QX108.** After a move west, an undo that a later day was built on is refused.
 
 ## Purchases (`purchase_item`, DECISIONS § Phase 6)
