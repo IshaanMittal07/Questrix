@@ -153,7 +153,10 @@ export function RoutineForm({ habits, initial }: Props) {
             duration_seconds: s.durationSeconds,
           })),
           reminder_time: remind ? reminderTime : null,
-          reminder_days: [...reminderDays].sort((a, b) => a - b),
+          // Days only matter with a reminder: hidden, they may be empty.
+          reminder_days: remind
+            ? [...reminderDays].sort((a, b) => a - b)
+            : [...ALL_DAYS],
         });
         if (res.ok) {
           router.push("/today");
@@ -430,7 +433,7 @@ export function RoutineForm({ habits, initial }: Props) {
                 })}
               </div>
               {reminderDays.length === 0 ? (
-                <p className="text-muted text-sm">
+                <p role="status" className="text-muted text-sm">
                   Pick at least one day for the reminder.
                 </p>
               ) : null}

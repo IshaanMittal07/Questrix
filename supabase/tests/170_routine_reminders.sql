@@ -1,10 +1,10 @@
 -- Routine reminders and the lifted step cap (20261203000100): save_routine's
--- reminder parameters, duplicate_routine copying them, the log table's
+-- reminder parameters, duplicate_routine's copy (reminder off), the log table's
 -- privileges, due_routine_reminders (window, weekdays, done, exclusions,
 -- idempotency), export and log cleanup.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(38);
+select plan(44);
 
 create function pg_temp.as_user(p_uid uuid) returns void language plpgsql as $$
 begin
@@ -18,7 +18,7 @@ begin
   perform set_config('request.jwt.claims', '', true);
 end $$;
 
--- Users: 1 Honolulu (main), 2 push off, 3 no device.
+-- Users: 1 Honolulu (main), 2 push off, 3 no device, 4 not onboarded.
 create function pg_temp.u(n int) returns uuid language sql as $$
   select ('1700000' || n || '-0000-0000-0000-000000000000')::uuid $$;
 -- User 1's habit n (1..14; 14 is archived), users 2 and 3's habit.
@@ -43,21 +43,24 @@ create function pg_temp.run(p_k text, p_now timestamptz) returns int language sq
 create function pg_temp.has(p_k text, p_id uuid) returns boolean language sql as $$
   select exists (select 1 from got where k = p_k and routine_id = p_id) $$;
 
-insert into auth.users (id, email) select pg_temp.u(g), 'rr' || g || '@example.com' from generate_series(1, 3) g;
-update public.profiles set timezone = 'Pacific/Honolulu' where id in (select pg_temp.u(g) from generate_series(1, 3) g);
+insert into auth.users (id, email) select pg_temp.u(g), 'rr' || g || '@example.com' from generate_series(1, 4) g;
+update public.profiles set timezone = 'Pacific/Honolulu' where id in (select pg_temp.u(g) from generate_series(1, 4) g);
 -- Habits are inserted before onboarding, so no real-date snapshot is taken.
 insert into public.habits (id, user_id, title, category, created_at)
 select pg_temp.h(g), pg_temp.u(1), 'Habit ' || g, 'health', '2026-10-01' from generate_series(1, 14) g;
 insert into public.habits (id, user_id, title, category, created_at) values
   (pg_temp.hx(2), pg_temp.u(2), 'Two', 'mind', '2026-10-01'),
-  (pg_temp.hx(3), pg_temp.u(3), 'Three', 'mind', '2026-10-01');
+  (pg_temp.hx(3), pg_temp.u(3), 'Three', 'mind', '2026-10-01'),
+  (pg_temp.hx(4), pg_temp.u(4), 'Four', 'mind', '2026-10-01');
 update public.habits set archived_at = '2026-11-01' where id = pg_temp.h(14);
+-- Habit 7 is never on a Tuesday.
+update public.habits set days_of_week = '{0,1,3,4,5,6}' where id = pg_temp.h(7);
 update public.profiles set onboarded_at = '2026-10-01 00:00+00'
   where id in (select pg_temp.u(g) from generate_series(1, 3) g);
 update public.profiles set push_enabled = false where id = pg_temp.u(2);
 insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
 select pg_temp.u(g), 'https://fcm.googleapis.com/fcm/send/rr' || g, repeat('A', 87), repeat('a', 22)
-from generate_series(1, 2) g;
+from generate_series(1, 4) g where g <> 3;
 
 -- ── Privileges ──────────────────────────────────────────────────────────────
 select ok((select relrowsecurity from pg_class where oid = 'public.routine_reminder_log'::regclass),
@@ -107,9 +110,12 @@ select throws_ok($$select public.save_routine('x', 'sun', pg_temp.steps(1), null
   '22023', null, '24:00 is refused');
 select throws_ok($$select public.save_routine('x', 'sun', pg_temp.steps(1), null, null, '08:00', '{{1},{2}}')$$,
   '22023', null, 'a nested array is refused');
+select throws_ok($$select public.save_routine('x', 'sun', pg_temp.steps(1), null, null, '08:00:30', null)$$,
+  '22023', null, 'a time with seconds is refused: reminders are whole minutes');
 insert into ids select 'dup', public.duplicate_routine(pg_temp.id('r1'));
 select is((select row(reminder_time, reminder_days)::text from public.routines where id = pg_temp.id('dup')),
-  row('06:00'::time, '{0,1,2,3,4,5,6}'::smallint[])::text, 'a copy keeps the reminder');
+  row(null::time, '{0,1,2,3,4,5,6}'::smallint[])::text,
+  'a copy starts with its reminder off (no second push at the same minute), keeping the days');
 select lives_ok(format('select public.save_routine(%L, %L, %L::jsonb, %L)', 'Copy', 'sun',
                        pg_temp.steps(1), pg_temp.id('dup')),
   'an edit without a reminder time');
@@ -131,7 +137,12 @@ insert into public.routines (id, user_id, name, icon, reminder_time, reminder_da
   ('17c00000-0000-0000-0000-000000000005', pg_temp.u(1), 'No reminder', 'sun', null, '{2}'),
   ('17c00000-0000-0000-0000-000000000006', pg_temp.u(1), 'Later', 'sun', '08:05', '{2}'),
   ('17c00000-0000-0000-0000-000000000007', pg_temp.u(2), 'Push off', 'sun', '08:00', '{2}'),
-  ('17c00000-0000-0000-0000-000000000008', pg_temp.u(3), 'No device', 'sun', '08:00', '{2}');
+  ('17c00000-0000-0000-0000-000000000008', pg_temp.u(3), 'No device', 'sun', '08:00', '{2}'),
+  ('17c00000-0000-0000-0000-000000000009', pg_temp.u(1), 'Half', 'sun', '08:00', '{2}'),
+  ('17c00000-0000-0000-0000-00000000000a', pg_temp.u(1), 'Off day', 'sun', '08:00', '{2}'),
+  ('17c00000-0000-0000-0000-00000000000b', pg_temp.u(4), 'Not onboarded', 'sun', '08:00', '{2}'),
+  ('17c00000-0000-0000-0000-00000000000c', pg_temp.u(1), 'Midnight', 'sun', '00:00', '{3}');
+update public.profiles set onboarded_at = null where id = pg_temp.u(4);
 insert into public.routine_steps (routine_id, user_id, habit_id, position) values
   ('17c00000-0000-0000-0000-000000000001', pg_temp.u(1), pg_temp.h(1), 0),
   ('17c00000-0000-0000-0000-000000000001', pg_temp.u(1), pg_temp.h(2), 1),
@@ -142,10 +153,17 @@ insert into public.routine_steps (routine_id, user_id, habit_id, position) value
   ('17c00000-0000-0000-0000-000000000005', pg_temp.u(1), pg_temp.h(1), 0),
   ('17c00000-0000-0000-0000-000000000006', pg_temp.u(1), pg_temp.h(1), 0),
   ('17c00000-0000-0000-0000-000000000007', pg_temp.u(2), pg_temp.hx(2), 0),
-  ('17c00000-0000-0000-0000-000000000008', pg_temp.u(3), pg_temp.hx(3), 0);
--- Habit 3 is done for the day; habit 1 is done the day before (doesn't count).
+  ('17c00000-0000-0000-0000-000000000008', pg_temp.u(3), pg_temp.hx(3), 0),
+  ('17c00000-0000-0000-0000-000000000009', pg_temp.u(1), pg_temp.h(5), 0),
+  ('17c00000-0000-0000-0000-000000000009', pg_temp.u(1), pg_temp.h(6), 1),
+  ('17c00000-0000-0000-0000-00000000000a', pg_temp.u(1), pg_temp.h(7), 0),
+  ('17c00000-0000-0000-0000-00000000000b', pg_temp.u(4), pg_temp.hx(4), 0),
+  ('17c00000-0000-0000-0000-00000000000c', pg_temp.u(1), pg_temp.h(8), 0);
+-- Habits 3 and 5 are done for the day; habit 1 is done the day before
+-- (doesn't count).
 insert into public.habit_completions (habit_id, user_id, local_date, occurrence, base_points, multiplier, points_awarded) values
   (pg_temp.h(3), pg_temp.u(1), '2026-12-01', 1, 10, 1, 10),
+  (pg_temp.h(5), pg_temp.u(1), '2026-12-01', 1, 10, 1, 10),
   (pg_temp.h(1), pg_temp.u(1), '2026-11-30', 1, 10, 1, 10);
 
 select is(pg_temp.run('early', '2026-12-01 07:57:59-10'), null, 'nothing is due before the window');
@@ -161,6 +179,11 @@ select ok(not pg_temp.has('at', '17c00000-0000-0000-0000-000000000005'), 'not wi
 select ok(not pg_temp.has('at', '17c00000-0000-0000-0000-000000000006'), 'not before its time');
 select ok(not pg_temp.has('at', '17c00000-0000-0000-0000-000000000007'), 'not with push off');
 select ok(not pg_temp.has('at', '17c00000-0000-0000-0000-000000000008'), 'not with no device');
+select is((select steps from got where k = 'at' and routine_id = '17c00000-0000-0000-0000-000000000009'), 1,
+  'a partly done routine is due, counting only the steps left');
+select ok(not pg_temp.has('at', '17c00000-0000-0000-0000-00000000000a'),
+  'not when its only step isn''t scheduled that day');
+select ok(not pg_temp.has('at', '17c00000-0000-0000-0000-00000000000b'), 'not for a user who isn''t onboarded');
 select is((select count(*)::int from public.routine_reminder_log where user_id = pg_temp.u(3)), 0,
   'and a skipped one isn''t logged');
 select pg_temp.run('again', '2026-12-01 08:01:30-10');
@@ -168,10 +191,18 @@ select ok(not pg_temp.has('again', '17c00000-0000-0000-0000-000000000001'),
   'an overlapping run doesn''t send it twice');
 select pg_temp.run('later', '2026-12-01 08:05:00-10');
 select ok(pg_temp.has('later', '17c00000-0000-0000-0000-000000000006'), 'a later time is due at its own minute');
-select is((select subscriptions -> 0 ->> 'endpoint'
-           from public.due_routine_reminders('2026-12-08 08:00:30-10')
+-- 00:00 on Wednesday 2026-12-02 in Honolulu: the window starts the day before.
+select pg_temp.run('midnight', '2026-12-02 00:01:00-10');
+select is((select local_date from got where k = 'midnight' and routine_id = '17c00000-0000-0000-0000-00000000000c'),
+  '2026-12-02'::date, 'a midnight reminder is due on its own (new) local date');
+create temp table wk as select * from public.due_routine_reminders('2026-12-08 08:00:30-10');
+select is((select subscriptions -> 0 ->> 'endpoint' from wk
            where routine_id = '17c00000-0000-0000-0000-000000000001'),
   'https://fcm.googleapis.com/fcm/send/rr1', 'a week later it''s due again, with the user''s devices');
+select ok((select bool_and(jsonb_array_length(subscriptions) = 1
+                           and subscriptions::text not like '%/rr4%' and subscriptions::text not like '%/rr2%')
+           from wk where user_id = pg_temp.u(1)),
+  'and only that user''s devices');
 
 -- ── Cleanup ─────────────────────────────────────────────────────────────────
 update public.routine_reminder_log set sent_at = now() - interval '8 days'

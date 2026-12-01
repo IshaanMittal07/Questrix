@@ -15,6 +15,11 @@ export const PAGE = 100;
 /** Pages per run, at most; the fetch budget is the real limit. */
 export const MAX_PAGES = 30;
 /**
+ * Routine reminder pages per run, at most: they go first, so the cap keeps
+ * most of the fetch budget for habit reminders (review of PR #124).
+ */
+export const ROUTINE_MAX_PAGES = 5;
+/**
  * Fetch no new page (and skip the saver) after this long. A fetched row is
  * already logged, so only rows never fetched survive to the next minute's
  * overlapping window: stop fetching early, not sending (review of PR #97).
@@ -191,12 +196,13 @@ export async function runReminders(deps: {
    */
   async function pages(
     fn: "due_routine_reminders" | "due_reminders",
+    maxPages: number,
     /** The row's message and devices, or null for a malformed row. */
     parse: (
       raw: unknown,
     ) => { message: Job["message"]; subscriptions: unknown } | null,
   ): Promise<boolean> {
-    for (let page = 0; page < MAX_PAGES; page++) {
+    for (let page = 0; page < maxPages; page++) {
       // Page 0 too: a fetched row is logged, so fetching what can't be sent
       // in time would lose it; left unfetched, the next minute's window has
       // it.
@@ -226,17 +232,22 @@ export async function runReminders(deps: {
   }
 
   // Routine reminders before habit reminders: at most one per routine a
-  // day, so a busy minute of habit reminders mustn't cut them.
-  const moreRoutines = await pages("due_routine_reminders", (raw) => {
-    const r = routineSchema.safeParse(raw);
-    return r.success
-      ? {
-          message: routineReminderMessage(r.data, random),
-          subscriptions: r.data.subscriptions,
-        }
-      : null;
-  });
-  const moreHabits = await pages("due_reminders", (raw) => {
+  // day, so a busy minute of habit reminders mustn't cut them. Capped, so
+  // they can't use up the budget either; the rest go next minute.
+  const moreRoutines = await pages(
+    "due_routine_reminders",
+    ROUTINE_MAX_PAGES,
+    (raw) => {
+      const r = routineSchema.safeParse(raw);
+      return r.success
+        ? {
+            message: routineReminderMessage(r.data, random),
+            subscriptions: r.data.subscriptions,
+          }
+        : null;
+    },
+  );
+  const moreHabits = await pages("due_reminders", MAX_PAGES, (raw) => {
     const r = reminderSchema.safeParse(raw);
     return r.success
       ? {

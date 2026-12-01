@@ -529,7 +529,33 @@ describe("RoutineForm reminder", { timeout: 20_000 }, () => {
     ]) {
       await user.click(screen.getByRole("button", { name: d }));
     }
-    expect(screen.getByText(/Pick at least one day/)).toBeInTheDocument();
+    expect(screen.getByText(/Pick at least one day/)).toHaveAttribute(
+      "role",
+      "status",
+    );
+  });
+
+  it("saves with the reminder off even after every day was unpicked", async () => {
+    const user = await withStep();
+    const remind = screen.getByRole("checkbox", { name: /Remind me/ });
+    await user.click(remind);
+    for (const d of [
+      "Sunday",
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+    ]) {
+      await user.click(screen.getByRole("button", { name: d }));
+    }
+    await user.click(remind);
+    await user.click(screen.getByRole("button", { name: "Create routine" }));
+    expect(lastSave()[1]).toMatchObject({
+      reminder_time: null,
+      reminder_days: [0, 1, 2, 3, 4, 5, 6],
+    });
   });
 
   it("pre-fills a saved reminder when editing", () => {
