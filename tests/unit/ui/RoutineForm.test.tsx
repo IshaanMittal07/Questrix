@@ -558,6 +558,19 @@ describe("RoutineForm reminder", { timeout: 20_000 }, () => {
     });
   });
 
+  it("keeps a partial day choice when the reminder is switched off", async () => {
+    const user = await withStep();
+    const remind = screen.getByRole("checkbox", { name: /Remind me/ });
+    await user.click(remind);
+    await user.click(screen.getByRole("button", { name: "Sunday" }));
+    await user.click(remind);
+    await user.click(screen.getByRole("button", { name: "Create routine" }));
+    expect(lastSave()[1]).toMatchObject({
+      reminder_time: null,
+      reminder_days: [1, 2, 3, 4, 5, 6],
+    });
+  });
+
   it("pre-fills a saved reminder when editing", () => {
     render(
       <RoutineForm

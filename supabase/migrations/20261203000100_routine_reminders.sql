@@ -252,7 +252,8 @@ as $$
            date_trunc('minute', p_now) - interval '2 minutes' as lo
   ),
   cand as materialized (
-    select r.id as routine_id, r.user_id, r.name, r.reminder_time as t, d.local_date
+    select r.id as routine_id, r.user_id, r.name, r.reminder_time as t, d.local_date,
+           (d.local_date + r.reminder_time) at time zone p.timezone as at
     from win
     join public.profiles p
       on p.push_enabled and p.onboarded_at is not null
@@ -285,7 +286,10 @@ as $$
               on sh.user_id = c.user_id and sh.local_date = c.local_date and sh.habit_id = h.id
             where rs.routine_id = c.routine_id
               and case when s.local_date is not null then sh.habit_id is not null
-                       else extract(dow from c.local_date)::smallint = any (h.days_of_week) end
+                       -- The live fallback: scheduled that weekday, and
+                       -- the habit existed at the reminder's moment.
+                       else extract(dow from c.local_date)::smallint = any (h.days_of_week)
+                            and c.at >= h.created_at end
               and (select count(*) from public.habit_completions hc
                    where hc.habit_id = h.id and hc.local_date = c.local_date)
                   < case when s.local_date is not null then sh.target_per_day else h.target_per_day end
