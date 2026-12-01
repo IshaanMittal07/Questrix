@@ -7,6 +7,7 @@ import {
   FETCH_BUDGET_MS,
   MAX_PAGES,
   PAGE,
+  ROUTINE_MAX_PAGES,
   RunError,
   SEND_BUDGET_MS,
   WRITE_CHUNK,
@@ -49,6 +50,33 @@ const lateClock = () => {
 };
 
 describe("runReminders paging", () => {
+  it(`fetches at most ${ROUTINE_MAX_PAGES} routine pages, then habit reminders, and is truncated`, async () => {
+    let n = 0;
+    const { admin, calls } = fakeAdmin({
+      due_routine_reminders: () => ({
+        data: Array.from({ length: PAGE }, (_, i) => ({
+          user_id: "u1",
+          routine_id: `r${n}-${i}`,
+          local_date: "2026-12-01",
+          reminder_time: "07:30:00",
+          name: "Morning",
+          steps: 1,
+          subscriptions: [sub(`r${n++}-${i}`)],
+        })),
+      }),
+      due_reminders: () => ({ data: [reminder("h1")] }),
+    });
+    const out = await runReminders({ admin, send: ok() });
+    expect(
+      calls.rpc.filter(([name]) => name === "due_routine_reminders"),
+    ).toHaveLength(ROUTINE_MAX_PAGES);
+    expect(reminderPages(calls)).toBe(1);
+    expect(out).toMatchObject({
+      sent: ROUTINE_MAX_PAGES * PAGE + 1,
+      truncated: true,
+    });
+  });
+
   it(`stops after ${MAX_PAGES} pages even when every page stays full, and is truncated`, async () => {
     let n = 0;
     const { admin, calls } = fakeAdmin({

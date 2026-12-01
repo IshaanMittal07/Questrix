@@ -7,7 +7,8 @@
 -- 2. Reminders: each routine may have one reminder time and the weekdays it
 --    fires on (0 = Sunday, as habits.days_of_week). due_routine_reminders
 --    returns those due now, the same way due_reminders does for habits, and
---    skips a routine whose active steps are all done that day.
+--    skips a routine with no step left to do that day. A copy starts with
+--    its reminder off.
 --
 -- save_routine gains two parameters, so the old signature is dropped and
 -- replaced (create or replace would add an overload).
@@ -15,7 +16,8 @@
 -- ── Columns ─────────────────────────────────────────────────────────────────
 alter table public.routines
   add column reminder_time time
-    constraint routines_reminder_time_valid check (reminder_time <> '24:00'::time),
+    constraint routines_reminder_time_valid check (
+      reminder_time <> '24:00'::time and reminder_time = date_trunc('minute', reminder_time)::time),
   add column reminder_days smallint[] not null default '{0,1,2,3,4,5,6}'
     constraint routines_reminder_days_valid check (
       cardinality(reminder_days) between 1 and 7
@@ -105,8 +107,9 @@ begin
           or (s ? 'duration_seconds' and jsonb_typeof(s -> 'duration_seconds') not in ('number', 'null'))) then
     raise exception 'Each step needs a habit' using errcode = '22023';
   end if;
-  if p_reminder_time = '24:00'::time then
-    raise exception 'Pick a reminder time' using errcode = '22023';
+  if p_reminder_time = '24:00'::time
+     or p_reminder_time <> date_trunc('minute', p_reminder_time)::time then
+    raise exception 'Pick a reminder time in whole minutes' using errcode = '22023';
   end if;
   if p_reminder_days is not null
      and (cardinality(p_reminder_days) not between 1 and 7
@@ -176,7 +179,7 @@ $$;
 revoke execute on function public.save_routine(text, text, jsonb, uuid, text, time, smallint[]) from public, anon;
 grant execute on function public.save_routine(text, text, jsonb, uuid, text, time, smallint[]) to authenticated;
 
--- ── duplicate_routine: the new limit, and the copy keeps the reminder ───────
+-- ── duplicate_routine: the new limit; the copy's reminder starts off ───────
 create or replace function public.duplicate_routine(p_id uuid)
 returns uuid
 language plpgsql
@@ -210,7 +213,8 @@ begin
   insert into public.routines (user_id, name, icon, template_key, sort_order, reminder_time, reminder_days)
   values (v_uid, rtrim(left(v_src.name, 33)) || ' (copy)', v_src.icon, v_src.template_key,
           (select max(sort_order) + 1 from public.routines where user_id = v_uid),
-          v_src.reminder_time, v_src.reminder_days)
+          -- Off, so a copy doesn't push at the same minute as its source.
+          null, v_src.reminder_days)
   returning id into v_id;
   insert into public.routine_steps (routine_id, user_id, habit_id, position, duration_seconds)
   select v_id, v_uid, rs.habit_id,
@@ -229,10 +233,11 @@ $$;
  * each one (routine_reminder_log) and returns the logged rows only.
  *
  * - Fires only on the routine's reminder_days (the local date's weekday).
- * - Skipped: no active step, every active step already done that day (by
- *   the habit's live target), push_enabled off, not onboarded, no
- *   subscription (and then not logged).
- * - Steps are the routine's active habits; their count is returned for copy.
+ * - Skipped: no step left to do that day, push_enabled off, not onboarded,
+ *   no subscription (and then not logged). A step is left to do if its
+ *   habit is active, on the day's list (the snapshot, else the live
+ *   weekdays, as due_reminders) and short of its target.
+ * - steps is the number left to do, for the push copy.
  */
 create function public.due_routine_reminders(p_now timestamptz, p_limit int default 500)
 returns table (user_id uuid, routine_id uuid, local_date date, reminder_time time,
@@ -266,19 +271,31 @@ as $$
       and ((d.local_date + r.reminder_time) at time zone p.timezone) <= win.hi
       and extract(dow from d.local_date)::smallint = any (r.reminder_days)
   ),
-  due as (
+  -- Steps still to do that day: an active habit on the day's list (the
+  -- snapshot if the day has one, else the live weekdays, as due_reminders)
+  -- and short of its target.
+  todo as (
     select c.*,
-           (select count(*)::int from public.routine_steps rs
+           (select count(*)::int
+            from public.routine_steps rs
             join public.habits h on h.id = rs.habit_id and h.archived_at is null
-            where rs.routine_id = c.routine_id) as n_steps
+            left join public.daily_schedule s
+              on s.user_id = c.user_id and s.local_date = c.local_date
+            left join public.daily_schedule_habits sh
+              on sh.user_id = c.user_id and sh.local_date = c.local_date and sh.habit_id = h.id
+            where rs.routine_id = c.routine_id
+              and case when s.local_date is not null then sh.habit_id is not null
+                       else extract(dow from c.local_date)::smallint = any (h.days_of_week) end
+              and (select count(*) from public.habit_completions hc
+                   where hc.habit_id = h.id and hc.local_date = c.local_date)
+                  < case when s.local_date is not null then sh.target_per_day else h.target_per_day end
+           ) as n_steps
     from cand c
-    -- At least one active step still to do that day.
-    where exists (
-        select 1 from public.routine_steps rs
-        join public.habits h on h.id = rs.habit_id and h.archived_at is null
-        where rs.routine_id = c.routine_id
-          and (select count(*) from public.habit_completions hc
-               where hc.habit_id = h.id and hc.local_date = c.local_date) < h.target_per_day)
+  ),
+  due as (
+    select c.*
+    from todo c
+    where c.n_steps > 0
       -- Already sent: skipped before the limit, so repeated calls page.
       and not exists (select 1 from public.routine_reminder_log rl
                       where rl.routine_id = c.routine_id and rl.local_date = c.local_date
