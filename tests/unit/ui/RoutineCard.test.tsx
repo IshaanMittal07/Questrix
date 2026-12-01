@@ -33,6 +33,8 @@ const routine = (n: number, over: Partial<RoutineView> = {}): RoutineView => ({
   name: "Morning",
   icon: "sun",
   templateKey: "morning",
+  reminderTime: null,
+  reminderDays: [0, 1, 2, 3, 4, 5, 6],
   steps: Array.from({ length: n }, (_, i) => step(i + 1)),
   ...over,
 });
@@ -49,6 +51,20 @@ beforeEach(() => {
 });
 
 describe("RoutineCard", () => {
+  it("shows the reminder when there is one", () => {
+    const { rerender } = render(
+      <RoutineCard routine={routine(2)} {...handlers()} />,
+    );
+    expect(screen.queryByText(/Reminder:/)).toBeNull();
+    rerender(
+      <RoutineCard
+        routine={routine(2, { reminderTime: "07:30", reminderDays: [1, 3] })}
+        {...handlers()}
+      />,
+    );
+    expect(screen.getByText(/Mon, Wed at 7:30 AM/)).toBeInTheDocument();
+  });
+
   it("lists the first 3 steps and says how many more", () => {
     const r = routine(5, {
       steps: [

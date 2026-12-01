@@ -89,7 +89,7 @@ const SQLSTATES: Array<[string, Record<string, unknown>]> = [
     "QX310",
     {
       code: "at_cap",
-      error: "You can have up to 10 routines. Delete one first.",
+      error: "You can have up to 50 routines. Delete one first.",
     },
   ],
   [
@@ -148,6 +148,8 @@ describe("saveRoutine", () => {
         p_icon: "sun",
         p_template_key: "morning",
         p_steps: valid.steps,
+        p_reminder_time: undefined,
+        p_reminder_days: [0, 1, 2, 3, 4, 5, 6],
       },
     ]);
     expect(revalidatePath).toHaveBeenCalledWith("/today");

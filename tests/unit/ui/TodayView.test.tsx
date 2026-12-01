@@ -1464,6 +1464,8 @@ describe("TodayView routines and week strip", () => {
     name: "Morning",
     icon: "sun",
     templateKey: null,
+    reminderTime: null,
+    reminderDays: [0, 1, 2, 3, 4, 5, 6],
     steps: [
       {
         habitId: "h1",
@@ -1494,6 +1496,22 @@ describe("TodayView routines and week strip", () => {
       </ToastProvider>,
     );
   }
+
+  it("a ?routine=<id> link focuses that routine's Start and drops the param", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    window.history.replaceState(null, "", "/today?routine=r1");
+    try {
+      renderFull();
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Start Morning" }),
+      );
+      expect(window.location.search).toBe("");
+    } finally {
+      window.history.replaceState(null, "", "/");
+      // @ts-expect-error -- remove the test double from jsdom's prototype.
+      delete Element.prototype.scrollIntoView;
+    }
+  });
 
   it("leaves both out when not given", () => {
     renderView(day());

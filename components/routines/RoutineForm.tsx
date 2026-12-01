@@ -15,7 +15,11 @@ import {
   suggestSteps,
   type RoutineTemplate,
 } from "@/lib/routines/templates";
-import { ROUTINE_LIMITS, type RoutineView } from "@/lib/routines/types";
+import {
+  ALL_DAYS,
+  ROUTINE_LIMITS,
+  type RoutineView,
+} from "@/lib/routines/types";
 
 /** An active habit the user can add as a step. */
 export type StepChoice = {
@@ -45,6 +49,16 @@ const durationOptions = (current: number) =>
     ? DURATIONS
     : [...DURATIONS, current].sort((a, b) => a - b);
 
+const DAY_NAMES = [
+  ["Su", "Sunday"],
+  ["Mo", "Monday"],
+  ["Tu", "Tuesday"],
+  ["We", "Wednesday"],
+  ["Th", "Thursday"],
+  ["Fr", "Friday"],
+  ["Sa", "Saturday"],
+] as const;
+
 type Props = {
   habits: StepChoice[];
   initial?: RoutineView;
@@ -53,7 +67,8 @@ type Props = {
 /**
  * Create or edit a routine (#121): pick a template to start from (create
  * only), name it, give it an icon, and order the steps from active habits.
- * Templates only suggest existing habits; they never create habits.
+ * Templates only suggest existing habits; they never create habits. An
+ * optional reminder has a time and the weekdays it fires on.
  * save_routine re-checks everything.
  */
 export function RoutineForm({ habits, initial }: Props) {
@@ -77,6 +92,13 @@ export function RoutineForm({ habits, initial }: Props) {
     })) ?? [],
   );
   const [adding, setAdding] = useState("");
+  const [remind, setRemind] = useState(initial?.reminderTime != null);
+  const [reminderTime, setReminderTime] = useState(
+    initial?.reminderTime ?? "08:00",
+  );
+  const [reminderDays, setReminderDays] = useState<number[]>(
+    initial?.reminderDays.length ? initial.reminderDays : [...ALL_DAYS],
+  );
   const [error, setError] = useState<{ message: string; field?: string }>();
   const [notice, setNotice] = useState("");
   const [pending, startTransition] = useTransition();
@@ -130,6 +152,8 @@ export function RoutineForm({ habits, initial }: Props) {
             habit_id: s.habitId,
             duration_seconds: s.durationSeconds,
           })),
+          reminder_time: remind ? reminderTime : null,
+          reminder_days: [...reminderDays].sort((a, b) => a - b),
         });
         if (res.ok) {
           router.push("/today");
@@ -137,7 +161,15 @@ export function RoutineForm({ habits, initial }: Props) {
         }
         setError({ message: res.error, field: res.field });
         document
-          .getElementById(fid(res.field === "steps" ? "add" : "name"))
+          .getElementById(
+            fid(
+              res.field === "steps"
+                ? "add"
+                : res.field?.startsWith("reminder")
+                  ? "remind"
+                  : "name",
+            ),
+          )
           ?.focus();
       } catch {
         setError({ message: "Couldn't reach the server. Try again." });
@@ -212,9 +244,7 @@ export function RoutineForm({ habits, initial }: Props) {
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-semibold">
             Steps{" "}
-            <span className="text-muted font-normal">
-              · {steps.length} of {ROUTINE_LIMITS.stepsMax}
-            </span>
+            <span className="text-muted font-normal">· {steps.length}</span>
           </legend>
           {steps.length === 0 ? (
             <p className="text-muted text-sm">
@@ -346,6 +376,66 @@ export function RoutineForm({ habits, initial }: Props) {
               </Button>
             </div>
           )}
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-semibold">Reminder</legend>
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <input
+              id={fid("remind")}
+              type="checkbox"
+              checked={remind}
+              onChange={(e) => setRemind(e.target.checked)}
+              className="accent-cyan size-5"
+            />
+            Remind me to start this routine
+          </label>
+          {remind ? (
+            <>
+              <label htmlFor={fid("time")} className="sr-only">
+                Reminder time
+              </label>
+              <input
+                id={fid("time")}
+                type="time"
+                required
+                value={reminderTime}
+                onChange={(e) => setReminderTime(e.target.value)}
+                aria-invalid={error?.field === "reminder_time" || undefined}
+                className="bg-surface-2 text-text min-h-12 w-full rounded-xl border border-white/10 px-3"
+              />
+              <div
+                role="group"
+                aria-label="Reminder days"
+                className="grid grid-cols-7 gap-1"
+              >
+                {ALL_DAYS.map((d) => {
+                  const on = reminderDays.includes(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-pressed={on}
+                      aria-label={DAY_NAMES[d][1]}
+                      onClick={() =>
+                        setReminderDays((list) =>
+                          on ? list.filter((x) => x !== d) : [...list, d],
+                        )
+                      }
+                      className="bg-surface-2 aria-pressed:bg-cyan aria-pressed:text-bg h-11 w-full rounded-full border border-white/10 text-xs font-semibold"
+                    >
+                      {DAY_NAMES[d][0]}
+                    </button>
+                  );
+                })}
+              </div>
+              {reminderDays.length === 0 ? (
+                <p className="text-muted text-sm">
+                  Pick at least one day for the reminder.
+                </p>
+              ) : null}
+            </>
+          ) : null}
         </fieldset>
 
         {error ? (

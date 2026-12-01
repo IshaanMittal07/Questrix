@@ -72,6 +72,8 @@ describe("listRoutines", () => {
           name: "Morning",
           icon: "sun",
           template_key: "morning",
+          reminder_time: "07:30:00",
+          reminder_days: [5, 1, 3],
           routine_steps: [
             { position: 2, duration_seconds: null, habits: habit("c") },
             {
@@ -100,6 +102,8 @@ describe("listRoutines", () => {
         name: "Morning",
         icon: "sun",
         templateKey: "morning",
+        reminderTime: "07:30",
+        reminderDays: [1, 3, 5],
         steps: [
           {
             habitId: "a",

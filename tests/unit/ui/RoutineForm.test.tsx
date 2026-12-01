@@ -1,4 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -52,7 +58,7 @@ describe("RoutineForm (create)", { timeout: 20_000 }, () => {
     expect(name()).toHaveValue("");
     expect(screen.getByRole("radio", { name: "Morning" })).toBeChecked();
     expect(screen.getByText(/No steps yet/)).toBeInTheDocument();
-    expect(screen.getByText(/0 of 12/)).toBeInTheDocument();
+    expect(screen.getByText("· 0")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Create routine" }),
     ).toBeInTheDocument();
@@ -87,6 +93,8 @@ describe("RoutineForm (create)", { timeout: 20_000 }, () => {
         name: "Morning reset",
         icon: "sun",
         template_key: "morning",
+        reminder_time: null,
+        reminder_days: [0, 1, 2, 3, 4, 5, 6],
         steps: [
           { habit_id: "water", duration_seconds: null },
           { habit_id: "stretch", duration_seconds: 300 },
@@ -123,7 +131,7 @@ describe("RoutineForm (create)", { timeout: 20_000 }, () => {
       await user.click(add);
     }
     expect(stepTitles()).toEqual(["Drink water", "Stretch", "Log spending"]);
-    expect(screen.getByText(/3 of 12/)).toBeInTheDocument();
+    expect(screen.getByText("· 3")).toBeInTheDocument();
     // An added habit leaves the picker.
     expect(
       within(addSelect()).queryByRole("option", { name: "Drink water" }),
@@ -176,6 +184,8 @@ describe("RoutineForm (create)", { timeout: 20_000 }, () => {
         name: "My mornings",
         icon: "water",
         template_key: null,
+        reminder_time: null,
+        reminder_days: [0, 1, 2, 3, 4, 5, 6],
         steps: [
           { habit_id: "water", duration_seconds: null },
           { habit_id: "stretch", duration_seconds: 1200 },
@@ -199,17 +209,17 @@ describe("RoutineForm (create)", { timeout: 20_000 }, () => {
     ).toBeInTheDocument();
   });
 
-  it("stops at 12 steps", async () => {
-    const user = userEvent.setup();
-    const many = Array.from({ length: 13 }, (_, i) =>
+  it("stops at 20 steps, one per active habit at most", () => {
+    const many = Array.from({ length: 21 }, (_, i) =>
       choice(`h${i}`, `Habit ${i}`, "other"),
     );
     render(<RoutineForm habits={many} />);
-    for (let i = 0; i < 12; i++) {
-      await user.selectOptions(addSelect(), `h${i}`);
-      await user.click(screen.getByRole("button", { name: "Add step" }));
+    // fireEvent, not userEvent: 40 simulated interactions are slow under load.
+    for (let i = 0; i < 20; i++) {
+      fireEvent.change(addSelect(), { target: { value: `h${i}` } });
+      fireEvent.click(screen.getByRole("button", { name: "Add step" }));
     }
-    expect(screen.getByText(/12 of 12/)).toBeInTheDocument();
+    expect(screen.getByText("· 20")).toBeInTheDocument();
     expect(addSelect()).toBeDisabled();
     expect(
       within(addSelect()).getByRole("option", { name: "This routine is full" }),
@@ -239,7 +249,7 @@ describe("RoutineForm (create)", { timeout: 20_000 }, () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Give the routine a name",
     );
-    expect(name()).toHaveFocus();
+    await waitFor(() => expect(name()).toHaveFocus());
     expect(name()).toHaveAttribute("aria-invalid", "true");
     expect(name()).toHaveAccessibleDescription("Give the routine a name");
     expect(push).not.toHaveBeenCalled();
@@ -280,6 +290,8 @@ describe("RoutineForm (edit)", { timeout: 20_000 }, () => {
     name: "Evening",
     icon: "moon",
     templateKey: "evening",
+    reminderTime: null,
+    reminderDays: [0, 1, 2, 3, 4, 5, 6],
     steps: [
       {
         habitId: "cream",
@@ -315,6 +327,8 @@ describe("RoutineForm (edit)", { timeout: 20_000 }, () => {
         name: "Evening",
         icon: "moon",
         template_key: "evening",
+        reminder_time: null,
+        reminder_days: [0, 1, 2, 3, 4, 5, 6],
         steps: [
           { habit_id: "cream", duration_seconds: 120 },
           { habit_id: "plan", duration_seconds: null },
@@ -449,11 +463,99 @@ describe("RoutineForm (timers and icon group)", { timeout: 20_000 }, () => {
           name: "R",
           icon: "water",
           templateKey: null,
+          reminderTime: null,
+          reminderDays: [0, 1, 2, 3, 4, 5, 6],
           steps: [],
         }}
       />,
     );
     expect(firstRow()).toContain("water");
     expect(screen.getByRole("radio", { name: "Water" })).toBeChecked();
+  });
+});
+
+describe("RoutineForm reminder", { timeout: 20_000 }, () => {
+  async function withStep() {
+    const user = userEvent.setup();
+    render(<RoutineForm habits={HABITS} />);
+    await user.type(name(), "Morning");
+    await user.selectOptions(addSelect(), "water");
+    await user.click(screen.getByRole("button", { name: "Add step" }));
+    return user;
+  }
+
+  it("is off by default and saves no reminder", async () => {
+    const user = await withStep();
+    expect(
+      screen.getByRole("checkbox", { name: /Remind me/ }),
+    ).not.toBeChecked();
+    expect(screen.queryByLabelText("Reminder time")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Create routine" }));
+    expect(lastSave()[1]).toMatchObject({ reminder_time: null });
+  });
+
+  it("saves the picked time and days", async () => {
+    const user = await withStep();
+    await user.click(screen.getByRole("checkbox", { name: /Remind me/ }));
+    const time = screen.getByLabelText("Reminder time");
+    expect(time).toHaveValue("08:00");
+    await user.clear(time);
+    await user.type(time, "06:45");
+    // Every day by default; turn off Sunday and Saturday.
+    await user.click(screen.getByRole("button", { name: "Sunday" }));
+    await user.click(screen.getByRole("button", { name: "Saturday" }));
+    expect(screen.getByRole("button", { name: "Sunday" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await user.click(screen.getByRole("button", { name: "Create routine" }));
+    expect(lastSave()[1]).toMatchObject({
+      reminder_time: "06:45",
+      reminder_days: [1, 2, 3, 4, 5],
+    });
+  });
+
+  it("hints when no day is picked", async () => {
+    const user = await withStep();
+    await user.click(screen.getByRole("checkbox", { name: /Remind me/ }));
+    for (const d of [
+      "Sunday",
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+    ]) {
+      await user.click(screen.getByRole("button", { name: d }));
+    }
+    expect(screen.getByText(/Pick at least one day/)).toBeInTheDocument();
+  });
+
+  it("pre-fills a saved reminder when editing", () => {
+    render(
+      <RoutineForm
+        habits={HABITS}
+        initial={{
+          id: "r1",
+          name: "R",
+          icon: "water",
+          templateKey: null,
+          reminderTime: "21:15",
+          reminderDays: [2],
+          steps: [],
+        }}
+      />,
+    );
+    expect(screen.getByRole("checkbox", { name: /Remind me/ })).toBeChecked();
+    expect(screen.getByLabelText("Reminder time")).toHaveValue("21:15");
+    expect(screen.getByRole("button", { name: "Tuesday" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Monday" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 });

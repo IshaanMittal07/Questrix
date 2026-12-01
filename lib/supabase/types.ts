@@ -1202,6 +1202,101 @@ export type Database = {
           },
         ];
       };
+      routine_rate: {
+        Row: {
+          calls: number;
+          user_id: string;
+          window_start: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          calls: number;
+          user_id: string;
+          window_start: string;
+        };
+        Update: {
+          calls?: number;
+          user_id?: string;
+          window_start?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "routine_rate_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "leaderboard_weekly";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "routine_rate_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "routine_rate_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "public_profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      routine_reminder_log: {
+        Row: {
+          local_date: string;
+          reminder_time: string;
+          routine_id: string;
+          sent_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          local_date: string;
+          reminder_time: string;
+          routine_id: string;
+          sent_at?: string;
+          user_id: string;
+        };
+        Update: {
+          local_date?: string;
+          reminder_time?: string;
+          routine_id?: string;
+          sent_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "routine_reminder_log_routine_id_fkey";
+            columns: ["routine_id"];
+            isOneToOne: false;
+            referencedRelation: "routines";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "routine_reminder_log_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "leaderboard_weekly";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "routine_reminder_log_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "routine_reminder_log_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "public_profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       routine_steps: {
         Row: {
           duration_seconds: number | null;
@@ -1248,6 +1343,8 @@ export type Database = {
           icon: string;
           id: string;
           name: string;
+          reminder_days: number[];
+          reminder_time: string | null;
           sort_order: number;
           template_key: string | null;
           updated_at: string;
@@ -1259,6 +1356,8 @@ export type Database = {
           icon: string;
           id?: string;
           name: string;
+          reminder_days?: number[];
+          reminder_time?: string | null;
           sort_order?: number;
           template_key?: string | null;
           updated_at?: string;
@@ -1269,6 +1368,8 @@ export type Database = {
           icon?: string;
           id?: string;
           name?: string;
+          reminder_days?: number[];
+          reminder_time?: string | null;
           sort_order?: number;
           template_key?: string | null;
           updated_at?: string;
@@ -1578,6 +1679,18 @@ export type Database = {
           user_id: string;
         }[];
       };
+      due_routine_reminders: {
+        Args: { p_limit?: number; p_now: string };
+        Returns: {
+          local_date: string;
+          name: string;
+          reminder_time: string;
+          routine_id: string;
+          steps: number;
+          subscriptions: Json;
+          user_id: string;
+        }[];
+      };
       due_streak_savers: {
         Args: { p_now: string };
         Returns: {
@@ -1684,6 +1797,7 @@ export type Database = {
         Returns: undefined;
       };
       require_onboarded: { Args: { p_uid: string }; Returns: undefined };
+      routine_rate_limit: { Args: { p_uid: string }; Returns: undefined };
       save_push_subscription: {
         Args: {
           p_auth: string;
@@ -1698,6 +1812,8 @@ export type Database = {
           p_icon: string;
           p_id?: string;
           p_name: string;
+          p_reminder_days?: number[];
+          p_reminder_time?: string;
           p_steps: Json;
           p_template_key?: string;
         };

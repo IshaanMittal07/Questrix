@@ -11,6 +11,8 @@ type Row = {
   name: string;
   icon: string;
   template_key: string | null;
+  reminder_time: string | null;
+  reminder_days: number[];
   routine_steps: {
     position: number;
     duration_seconds: number | null;
@@ -36,7 +38,7 @@ export const listRoutines = cache(async (): Promise<RoutineView[]> => {
   const { data, error } = await s.supabase
     .from("routines")
     .select(
-      "id, name, icon, template_key, routine_steps (position, duration_seconds, habits (id, title, icon, kind, target_per_day, archived_at))",
+      "id, name, icon, template_key, reminder_time, reminder_days, routine_steps (position, duration_seconds, habits (id, title, icon, kind, target_per_day, archived_at))",
     )
     .eq("user_id", s.userId)
     .order("sort_order")
@@ -66,6 +68,9 @@ function toView(r: Row): RoutineView {
     name: r.name,
     icon: isHabitIconKey(r.icon) ? r.icon : "star",
     templateKey: r.template_key,
+    // Postgres returns "HH:MM:SS"; the form and copy use "HH:MM".
+    reminderTime: r.reminder_time ? r.reminder_time.slice(0, 5) : null,
+    reminderDays: [...(r.reminder_days ?? [])].sort((a, b) => a - b),
     steps: [...r.routine_steps]
       .sort((a, b) => a.position - b.position)
       .flatMap((st) =>

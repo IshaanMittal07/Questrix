@@ -3,7 +3,11 @@ import "server-only";
 import { z } from "zod";
 import type { AdminClient } from "@/lib/supabase/admin";
 import { PUSH_ENDPOINT, pushEndpointSchema } from "@/lib/validation/push";
-import { reminderMessage, streakSaverMessage } from "./copy";
+import {
+  reminderMessage,
+  routineReminderMessage,
+  streakSaverMessage,
+} from "./copy";
 import { sendAll, type Job, type SendFn } from "./send";
 
 /** Rows per due_reminders call; it pages by itself (DECISIONS P6). */
@@ -40,6 +44,12 @@ const reminderSchema = z.object({
   category: z.string(),
   points: z.number().int(),
   streak: z.number().int(),
+  subscriptions: z.unknown(),
+});
+const routineSchema = z.object({
+  routine_id: z.string(),
+  name: z.string(),
+  steps: z.number().int(),
   subscriptions: z.unknown(),
 });
 const saverSchema = z.object({
@@ -174,43 +184,70 @@ export async function runReminders(deps: {
     await deliver(jobs);
   }
 
-  let more = true;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    // Page 0 too: a fetched row is logged, so fetching what can't be sent
-    // in time would lose it; left unfetched, the next minute's window has it.
-    if (clock() - start >= FETCH_BUDGET_MS) break;
-    const { data, error } = await admin.rpc("due_reminders", {
-      p_now: now,
-      p_limit: PAGE,
-    });
-    if (error) {
-      failures.push(`due_reminders (${error.code})`);
-      more = false;
-      break;
-    }
-    const rows: unknown[] = Array.isArray(data) ? data : [];
-    const jobs: Job[] = [];
-    for (const raw of rows) {
-      // One malformed row is skipped, not the page.
-      const r = reminderSchema.safeParse(raw);
-      if (r.success) {
-        jobs.push(
-          ...jobsFor(r.data.subscriptions, reminderMessage(r.data, random)),
-        );
-      } else {
-        result.malformed += 1;
+  /**
+   * Fetch and send pages of one kind of reminder while the fetch budget
+   * allows. Returns true when it stopped with a full last page: reminders
+   * of that kind may still be due.
+   */
+  async function pages(
+    fn: "due_routine_reminders" | "due_reminders",
+    /** The row's message and devices, or null for a malformed row. */
+    parse: (
+      raw: unknown,
+    ) => { message: Job["message"]; subscriptions: unknown } | null,
+  ): Promise<boolean> {
+    for (let page = 0; page < MAX_PAGES; page++) {
+      // Page 0 too: a fetched row is logged, so fetching what can't be sent
+      // in time would lose it; left unfetched, the next minute's window has
+      // it.
+      if (clock() - start >= FETCH_BUDGET_MS) return true;
+      const { data, error } = await admin.rpc(fn, {
+        p_now: now,
+        p_limit: PAGE,
+      });
+      if (error) {
+        failures.push(`${fn} (${error.code})`);
+        return false;
       }
+      const rows: unknown[] = Array.isArray(data) ? data : [];
+      const jobs: Job[] = [];
+      for (const raw of rows) {
+        // One malformed row is skipped, not the page.
+        const row = parse(raw);
+        if (row) jobs.push(...jobsFor(row.subscriptions, row.message));
+        else result.malformed += 1;
+      }
+      await deliver(jobs);
+      // A short page isn't an error: an overlapping run may be sending the
+      // rest.
+      if (rows.length < PAGE) return false;
     }
-    await deliver(jobs);
-    // A short page isn't an error: an overlapping run may be sending the rest.
-    if (rows.length < PAGE) {
-      more = false;
-      break;
-    }
+    return true;
   }
+
+  // Routine reminders before habit reminders: at most one per routine a
+  // day, so a busy minute of habit reminders mustn't cut them.
+  const moreRoutines = await pages("due_routine_reminders", (raw) => {
+    const r = routineSchema.safeParse(raw);
+    return r.success
+      ? {
+          message: routineReminderMessage(r.data, random),
+          subscriptions: r.data.subscriptions,
+        }
+      : null;
+  });
+  const moreHabits = await pages("due_reminders", (raw) => {
+    const r = reminderSchema.safeParse(raw);
+    return r.success
+      ? {
+          message: reminderMessage(r.data, random),
+          subscriptions: r.data.subscriptions,
+        }
+      : null;
+  });
   // Stopped by the budget or the page cap with a full last page: reminders
   // may still be due. Logged, so a saturated minute is visible.
-  result.truncated = more;
+  result.truncated = moreRoutines || moreHabits;
 
   // One entry per failed step: a large run fails many chunks the same way.
   if (failures.length > 0) throw new RunError([...new Set(failures)], result);

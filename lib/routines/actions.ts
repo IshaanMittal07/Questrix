@@ -50,7 +50,7 @@ function fromDb(error: PgError) {
     case "QX310":
       return fail(
         "at_cap",
-        "You can have up to 10 routines. Delete one first.",
+        "You can have up to 50 routines. Delete one first.",
       );
     case "P0002":
       return fail("not_found", "That routine doesn't exist any more.");
@@ -114,6 +114,9 @@ export async function saveRoutine(
     p_icon: parsed.data.icon,
     p_template_key: parsed.data.template_key ?? undefined,
     p_steps: parsed.data.steps,
+    // Omitted means null: no reminder.
+    p_reminder_time: parsed.data.reminder_time ?? undefined,
+    p_reminder_days: parsed.data.reminder_days,
   });
   if (error) return fromDb(error);
   revalidateRoutines();

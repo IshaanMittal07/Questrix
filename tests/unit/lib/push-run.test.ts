@@ -24,6 +24,10 @@ describe("runReminders", () => {
     expect(out).toEqual({ ...ZERO, sent: 2, removed: 1 });
     expect(calls.rpc).toEqual([
       ["due_streak_savers", { p_now: "2026-12-01T18:00:30.000Z" }],
+      [
+        "due_routine_reminders",
+        { p_now: "2026-12-01T18:00:30.000Z", p_limit: PAGE },
+      ],
       ["due_reminders", { p_now: "2026-12-01T18:00:30.000Z", p_limit: PAGE }],
     ]);
     // Savers first and recorded on their own, then the reminders page.
@@ -39,6 +43,52 @@ describe("runReminders", () => {
       "habit-h1",
       "habit-h1",
     ]);
+  });
+
+  it("sends routine reminders before habit reminders, opening the routine", async () => {
+    const { admin } = fakeAdmin({
+      due_routine_reminders: [
+        {
+          data: [
+            {
+              user_id: "u1",
+              routine_id: "r1",
+              local_date: "2026-12-01",
+              reminder_time: "07:30:00",
+              name: "Morning",
+              steps: 2,
+              subscriptions: [sub("a")],
+            },
+            { routine_id: "bad" },
+          ],
+        },
+      ],
+      due_reminders: [{ data: [reminder("h1", [sub("a")])] }],
+    });
+    const send = vi.fn(async () => {});
+    const out = await runReminders({ admin, send, random: () => 0 });
+    expect(out).toEqual({ ...ZERO, sent: 2, malformed: 1 });
+    const payloads = send.mock.calls.map((c) =>
+      JSON.parse((c as unknown as [unknown, string])[1]),
+    );
+    expect(payloads.map((p) => [p.tag, p.url])).toEqual([
+      ["routine-r1", "/today?routine=r1"],
+      ["habit-h1", "/today?habit=h1"],
+    ]);
+  });
+
+  it("reports a due_routine_reminders error and still sends habit reminders", async () => {
+    const { admin } = fakeAdmin({
+      due_routine_reminders: [{ error: { code: "57014" } }],
+      due_reminders: [{ data: [reminder("h1")] }],
+    });
+    const err = await runReminders({
+      admin,
+      send: vi.fn(async () => {}),
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RunError);
+    expect((err as RunError).steps).toEqual(["due_routine_reminders (57014)"]);
+    expect((err as RunError).result.sent).toBe(1);
   });
 
   it("pages due_reminders until a short page", async () => {
@@ -65,6 +115,7 @@ describe("runReminders", () => {
       "rpc due_streak_savers",
       "send",
       "update",
+      "rpc due_routine_reminders",
       "rpc due_reminders",
       "send",
       "update",
@@ -101,6 +152,7 @@ describe("runReminders", () => {
     expect((err as RunError).result).toEqual({ ...ZERO, sent: 1 });
     expect(calls.rpc.map(([n]) => n)).toEqual([
       "due_streak_savers",
+      "due_routine_reminders",
       "due_reminders",
     ]);
   });

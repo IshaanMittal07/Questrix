@@ -91,6 +91,34 @@ export function reminderMessage(
   };
 }
 
+export type RoutineReminderRow = {
+  routine_id: string;
+  name: string;
+  steps: number;
+};
+
+/** A routine reminder. Opens Today with the routine's card in focus. */
+export function routineReminderMessage(
+  r: RoutineReminderRow,
+  random: () => number = Math.random,
+): PushMessage {
+  const n = r.steps === 1 ? "1 step" : `${r.steps} steps`;
+  const body = pick(
+    [
+      `⏰ Time for ${r.name}: ${n}. Tap Start and go.`,
+      `▶️ ${r.name} is up next. ${n}, one at a time.`,
+      `✨ Ready for ${r.name}? ${n} waiting.`,
+    ],
+    random,
+  );
+  return {
+    title: r.name,
+    body,
+    url: `/today?routine=${encodeURIComponent(r.routine_id)}`,
+    tag: `routine-${r.routine_id}`,
+  };
+}
+
 /** The 20:00 streak saver. */
 export function streakSaverMessage(
   streak: number,
