@@ -48,6 +48,18 @@ export const routineSaveSchema = z.strictObject({
       (steps) => new Set(steps.map((s) => s.habit_id)).size === steps.length,
       "Each habit can be a step once",
     ),
+  // "HH:MM" (24-hour) or null for no reminder. Optional for older callers.
+  reminder_time: z
+    .string()
+    .regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, "Pick a reminder time")
+    .nullable()
+    .default(null),
+  reminder_days: z
+    .array(z.int().min(0).max(6))
+    .min(1, "Pick at least one day for the reminder")
+    .max(7)
+    .refine((d) => new Set(d).size === d.length, "Pick each day once")
+    .default([0, 1, 2, 3, 4, 5, 6]),
 });
 
 export type RoutineSaveInput = z.input<typeof routineSaveSchema>;

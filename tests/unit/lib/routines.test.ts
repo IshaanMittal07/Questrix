@@ -9,6 +9,8 @@ import {
   suggestSteps,
 } from "@/lib/routines/templates";
 import {
+  describeReminder,
+  formatClock,
   ROUTINE_LIMITS,
   stepDetail,
   type RoutineStepView,
@@ -209,6 +211,8 @@ describe("routineSaveSchema", () => {
     expect(routineSaveSchema.parse(valid)).toEqual({
       ...valid,
       name: "Morning",
+      reminder_time: null,
+      reminder_days: [0, 1, 2, 3, 4, 5, 6],
     });
   });
 
@@ -232,13 +236,13 @@ describe("routineSaveSchema", () => {
     [{ steps: [] }, "steps", "Add at least one step"],
     [
       {
-        steps: Array.from({ length: 13 }, (_, i) => ({
+        steps: Array.from({ length: 21 }, (_, i) => ({
           habit_id: uuid(i + 1),
           duration_seconds: null,
         })),
       },
       "steps",
-      "At most 12 steps",
+      "At most 20 steps",
     ],
     [
       {
@@ -297,8 +301,8 @@ describe("routineSaveSchema", () => {
     );
   });
 
-  it("accepts the bounds: 12 steps, 10 s and 60 min, a null template", () => {
-    const steps = Array.from({ length: 12 }, (_, i) => ({
+  it("accepts the bounds: 20 steps, 10 s and 60 min, a null template", () => {
+    const steps = Array.from({ length: 20 }, (_, i) => ({
       habit_id: uuid(i + 1),
       duration_seconds: i === 0 ? 10 : i === 1 ? 3600 : null,
     }));
@@ -325,5 +329,82 @@ describe("routineSaveSchema", () => {
     for (const v of ["", "x", 1, null, `${ID} `]) {
       expect(routineIdSchema.safeParse(v).success).toBe(false);
     }
+  });
+});
+
+describe("routine reminders", () => {
+  const valid = {
+    name: "Morning",
+    icon: "sun",
+    template_key: null,
+    steps: [{ habit_id: uuid(1), duration_seconds: null }],
+  };
+
+  it("defaults to no reminder, every day", () => {
+    const r = routineSaveSchema.parse(valid);
+    expect(r.reminder_time).toBeNull();
+    expect(r.reminder_days).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+
+  it("accepts a time and days", () => {
+    const r = routineSaveSchema.parse({
+      ...valid,
+      reminder_time: "07:30",
+      reminder_days: [1, 3, 5],
+    });
+    expect(r.reminder_time).toBe("07:30");
+    expect(r.reminder_days).toEqual([1, 3, 5]);
+  });
+
+  it.each(["24:00", "7:30", "07:60", "07:30:00", ""])(
+    "refuses the time %j",
+    (t) => {
+      expect(
+        routineSaveSchema.safeParse({ ...valid, reminder_time: t }).success,
+      ).toBe(false);
+    },
+  );
+
+  it.each([[[]], [[7]], [[-1]], [[1, 1]], [[1.5]]])(
+    "refuses the days %j",
+    (d) => {
+      expect(
+        routineSaveSchema.safeParse({ ...valid, reminder_days: d }).success,
+      ).toBe(false);
+    },
+  );
+
+  it("formats a clock time", () => {
+    expect(formatClock("00:05")).toBe("12:05 AM");
+    expect(formatClock("07:30")).toBe("7:30 AM");
+    expect(formatClock("12:00")).toBe("12:00 PM");
+    expect(formatClock("23:45")).toBe("11:45 PM");
+  });
+
+  it("describes a reminder", () => {
+    const all = [0, 1, 2, 3, 4, 5, 6];
+    expect(describeReminder({ reminderTime: null, reminderDays: all })).toBe(
+      null,
+    );
+    expect(describeReminder({ reminderTime: "07:30", reminderDays: all })).toBe(
+      "Every day at 7:30 AM",
+    );
+    expect(
+      describeReminder({
+        reminderTime: "18:00",
+        reminderDays: [5, 1, 2, 3, 4],
+      }),
+    ).toBe("Weekdays at 6:00 PM");
+    expect(
+      describeReminder({ reminderTime: "09:00", reminderDays: [6, 0] }),
+    ).toBe("Weekends at 9:00 AM");
+    expect(
+      describeReminder({ reminderTime: "09:00", reminderDays: [3, 1] }),
+    ).toBe("Mon, Wed at 9:00 AM");
+  });
+
+  it("allows as many steps as there can be active habits", () => {
+    expect(ROUTINE_LIMITS.stepsMax).toBe(20);
+    expect(ROUTINE_LIMITS.routinesMax).toBe(50);
   });
 });

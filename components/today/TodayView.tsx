@@ -259,18 +259,20 @@ export function TodayView({
     };
   }, [shownDate, shownHour, timezone, router]);
 
-  // A notification opens /today?habit=<id> (plan §7.1): bring that habit's
-  // card into view and focus it, once. An unknown id is ignored. The
-  // parameter is then dropped, so a reload doesn't jump again.
+  // A notification opens /today?habit=<id> (plan §7.1) or
+  // /today?routine=<id>: bring that card into view and focus its main
+  // button (a routine's Start), once. An unknown id is
+  // ignored. The parameter is then dropped, so a reload doesn't jump again.
   useEffect(() => {
     const url = new URL(window.location.href);
-    const id = url.searchParams.get("habit");
+    const kind = url.searchParams.has("routine") ? "routine" : "habit";
+    const id = url.searchParams.get(kind);
     if (!id) return;
-    url.searchParams.delete("habit");
+    url.searchParams.delete(kind);
     window.history.replaceState(window.history.state, "", url);
     const card = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-habit]"),
-    ).find((el) => el.dataset.habit === id);
+      document.querySelectorAll<HTMLElement>(`[data-${kind}]`),
+    ).find((el) => el.dataset[kind] === id);
     if (!card) return;
     const reduce = window.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
@@ -279,7 +281,11 @@ export function TodayView({
       block: "center",
       behavior: reduce ? "auto" : "smooth",
     });
-    card.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    card
+      .querySelector<HTMLElement>(
+        kind === "routine" ? 'button[aria-label^="Start "]' : "button",
+      )
+      ?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {

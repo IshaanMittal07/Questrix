@@ -6,7 +6,11 @@ import { useId, useState } from "react";
 import { HabitIcon } from "@/components/icons/HabitIcon";
 import { Button } from "@/components/ui/Button";
 import { plural } from "@/lib/format";
-import { stepDetail, type RoutineView } from "@/lib/routines/types";
+import {
+  describeReminder,
+  stepDetail,
+  type RoutineView,
+} from "@/lib/routines/types";
 
 const SHOWN = 3;
 
@@ -32,6 +36,7 @@ export function RoutineCard({
   const id = useId();
   const [confirming, setConfirming] = useState(false);
   const more = r.steps.length - SHOWN;
+  const reminder = describeReminder(r);
 
   return (
     <article
@@ -46,6 +51,13 @@ export function RoutineCard({
             {r.name}
           </h3>
           <p className="text-muted text-sm">{plural(r.steps.length, "step")}</p>
+          {reminder ? (
+            <p className="text-muted text-sm">
+              <span aria-hidden="true">🔔 </span>
+              <span className="sr-only">Reminder: </span>
+              {reminder}
+            </p>
+          ) : null}
         </div>
         <details className="relative">
           <summary

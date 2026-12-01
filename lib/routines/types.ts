@@ -1,10 +1,14 @@
 import type { HabitIconKey } from "@/lib/habits/icon-art";
 
-/** Limits enforced by save_routine (migration 20261202000100). */
+/**
+ * Limits enforced by save_routine (migration 20261203000100). Steps have no
+ * cap of their own: each is a distinct active habit, and there are at most
+ * 20 of those (HABIT_LIMITS.activeMax).
+ */
 export const ROUTINE_LIMITS = {
   nameMax: 40,
-  routinesMax: 10,
-  stepsMax: 12,
+  routinesMax: 50,
+  stepsMax: 20,
   durationMin: 10,
   durationMax: 3600,
 } as const;
@@ -26,7 +30,41 @@ export type RoutineView = {
   templateKey: string | null;
   /** Steps whose habit is still active, in order. */
   steps: RoutineStepView[];
+  /** The daily reminder as "HH:MM" local time, or null for none. */
+  reminderTime: string | null;
+  /** Weekdays the reminder fires on, 0 = Sunday, sorted. */
+  reminderDays: number[];
 };
+
+export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
+
+const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** "07:30" -> "7:30 AM". */
+export function formatClock(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  const suffix = h < 12 ? "AM" : "PM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${suffix}`;
+}
+
+/** A routine's reminder in a few words, or null when it has none. */
+export function describeReminder(
+  r: Pick<RoutineView, "reminderTime" | "reminderDays">,
+): string | null {
+  if (r.reminderTime === null) return null;
+  const days = [...r.reminderDays].sort((a, b) => a - b);
+  const key = days.join("");
+  const when =
+    days.length === 7
+      ? "Every day"
+      : key === "12345"
+        ? "Weekdays"
+        : key === "06"
+          ? "Weekends"
+          : days.map((d) => DAY_SHORT[d]).join(", ");
+  return `${when} at ${formatClock(r.reminderTime)}`;
+}
 
 /** The short detail under a step: its timer, else its target or kind. */
 export function stepDetail(s: RoutineStepView): string {

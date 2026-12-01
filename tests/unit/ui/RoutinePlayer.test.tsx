@@ -70,6 +70,8 @@ const routine = (steps: RoutineStepView[]): RoutineView => ({
   name: "Morning",
   icon: "sun",
   templateKey: null,
+  reminderTime: null,
+  reminderDays: [0, 1, 2, 3, 4, 5, 6],
   steps,
 });
 

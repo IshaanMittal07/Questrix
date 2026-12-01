@@ -1,6 +1,6 @@
 -- #121: routines. RLS (owners read and delete; no client writes), and
 -- save_routine / duplicate_routine: validation, ownership, atomic
--- replacement of steps, the 10-routine limit and their SQLSTATEs.
+-- replacement of steps, the routine limit (50 since 20261203000100) and their SQLSTATEs.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(103);
@@ -81,10 +81,10 @@ select ok(not has_table_privilege('authenticated', 'public.routine_steps', 'INSE
 select ok(not has_table_privilege('anon', 'public.routines', 'SELECT')
           and not has_table_privilege('anon', 'public.routine_steps', 'SELECT'),
   'anon can''t read either table');
-select ok(not has_function_privilege('anon', 'public.save_routine(text, text, jsonb, uuid, text)', 'execute')
+select ok(not has_function_privilege('anon', 'public.save_routine(text, text, jsonb, uuid, text, time, smallint[])', 'execute')
           and not has_function_privilege('anon', 'public.duplicate_routine(uuid)', 'execute'),
   'anon can''t run save_routine or duplicate_routine');
-select ok(has_function_privilege('authenticated', 'public.save_routine(text, text, jsonb, uuid, text)', 'execute')
+select ok(has_function_privilege('authenticated', 'public.save_routine(text, text, jsonb, uuid, text, time, smallint[])', 'execute')
           and has_function_privilege('authenticated', 'public.duplicate_routine(uuid)', 'execute'),
   'signed-in users can');
 
@@ -166,8 +166,8 @@ select throws_ok($$select public.save_routine('x', 'sun', '["16a00000-0000-0000-
 select throws_ok($$select public.save_routine('x', 'sun', '[]'::jsonb)$$, '22023', null, '0 steps are refused');
 select throws_ok($$select public.save_routine('x', 'sun', '{}'::jsonb)$$, '22023', null, 'steps must be an array');
 select throws_ok($$select public.save_routine('x', 'sun', null)$$, '22023', null, 'null steps are refused');
-select throws_ok($$select public.save_routine('x', 'sun', pg_temp.steps(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13))$$,
-  '22023', null, '13 steps are refused');
+select throws_ok($$select public.save_routine('x', 'sun', pg_temp.steps(variadic array(select generate_series(1, 101))))$$,
+  '22023', null, 'over 100 steps are refused as bad input');
 select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('5'))$$, 'QX311', null, 'a 5 s timer is refused');
 select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('9'))$$, 'QX311', null, 'a 9 s timer is refused');
 select throws_ok($$select public.save_routine('x', 'sun', pg_temp.timed('3601'))$$, 'QX311', null, 'a 3601 s timer is refused');
@@ -255,15 +255,15 @@ select is((select count(*)::int from public.routine_steps where routine_id = pg_
 select is((select count(*)::int from public.habits where user_id = pg_temp.a() and archived_at is null), 11,
   'but its habits stay');
 
--- ── The 10-routine limit ────────────────────────────────────────────────────
+-- ── The 50-routine limit ────────────────────────────────────────────────────
 select pg_temp.as_user(pg_temp.c());
 select public.save_routine('C' || g, 'chat', jsonb_build_array(jsonb_build_object('habit_id', pg_temp.hc())))
-from generate_series(1, 9) g;
-insert into ids select 'c10', public.save_routine('C10', 'chat', jsonb_build_array(jsonb_build_object('habit_id', pg_temp.hc())));
-select is((select count(*)::int from public.routines), 10, 'a user can have 10 routines');
-select throws_ok(format('select public.save_routine(%L, %L, %L::jsonb)', 'C11', 'chat',
+from generate_series(1, 49) g;
+insert into ids select 'c10', public.save_routine('C50', 'chat', jsonb_build_array(jsonb_build_object('habit_id', pg_temp.hc())));
+select is((select count(*)::int from public.routines), 50, 'a user can have 50 routines');
+select throws_ok(format('select public.save_routine(%L, %L, %L::jsonb)', 'C51', 'chat',
                         jsonb_build_array(jsonb_build_object('habit_id', pg_temp.hc()))),
-  'QX310', null, 'the 11th is QX310');
+  'QX310', null, 'the 51st is QX310');
 select throws_ok(format('select public.duplicate_routine(%L)', pg_temp.id('c10')), 'QX310', null,
   'and so is duplicating at the limit');
 select lives_ok(format('select public.save_routine(%L, %L, %L::jsonb, %L)', 'C10 edited', 'chat',
@@ -273,9 +273,9 @@ delete from public.routines where id = pg_temp.id('c10');
 select lives_ok(format('select public.save_routine(%L, %L, %L::jsonb)', 'C again', 'chat',
                        jsonb_build_array(jsonb_build_object('habit_id', pg_temp.hc()))),
   'deleting one makes room');
-select is((select count(*)::int from public.routines), 10, 'back to 10');
+select is((select count(*)::int from public.routines), 50, 'back to 50');
 select is((select array_agg(sort_order order by sort_order) from public.routines),
-  (select array_agg(g order by g) from generate_series(0, 9) g),
+  (select array_agg(g order by g) from generate_series(0, 49) g),
   'sort_order counts up from 0, each new one after the last');
 
 -- ── Export ──────────────────────────────────────────────────────────────────
@@ -318,7 +318,7 @@ select pg_temp.as_user(pg_temp.c());
 select lives_ok(format('select public.save_routine(%L, %L, %L::jsonb, %L)', 'Rate', 'sun',
                        jsonb_build_array(jsonb_build_object('habit_id', pg_temp.hc())),
                        (select id from public.routines where user_id = pg_temp.c() order by created_at limit 1)),
-  'a new hour starts a new budget (an edit of one of the 10)');
+  'a new hour starts a new budget (an edit of one of the 50)');
 
 -- ── duplicate_routine copies active steps only; names and limits ────────────
 select pg_temp.as_user(pg_temp.a());

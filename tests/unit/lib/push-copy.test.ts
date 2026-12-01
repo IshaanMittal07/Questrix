@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   reminderMessage,
+  routineReminderMessage,
   streakSaverMessage,
   type ReminderRow,
 } from "@/lib/push/copy";
@@ -103,5 +104,25 @@ describe("streakSaverMessage", () => {
     expect(m.body).toMatch(/7-day/);
     expect(m.url).toBe("/today");
     expect(m.tag).toBe("streak-saver");
+  });
+});
+
+describe("routineReminderMessage", () => {
+  const r = { routine_id: "r 1", name: "Morning", steps: 3 };
+
+  it("names the routine and its steps, and opens its card on Today", () => {
+    const m = routineReminderMessage(r, () => 0);
+    expect(m).toEqual({
+      title: "Morning",
+      body: "⏰ Time for Morning: 3 steps. Tap Start and go.",
+      url: "/today?routine=r%201",
+      tag: "routine-r 1",
+    });
+  });
+
+  it("says 1 step in the singular", () => {
+    expect(routineReminderMessage({ ...r, steps: 1 }, () => 0.99).body).toBe(
+      "✨ Ready for Morning? 1 step waiting.",
+    );
   });
 });

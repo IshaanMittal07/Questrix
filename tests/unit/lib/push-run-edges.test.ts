@@ -121,6 +121,7 @@ describe("runReminders paging", () => {
     });
     expect(calls.rpc.map(([name]) => name)).toEqual([
       "due_streak_savers",
+      "due_routine_reminders",
       "due_reminders",
       "due_reminders",
       "due_reminders",
@@ -135,6 +136,10 @@ describe("runReminders paging", () => {
     await runReminders({ admin, send: ok(), clock: clock.now });
     expect(calls.rpc).toEqual([
       ["due_streak_savers", { p_now: "2026-10-25T00:59:59.999Z" }],
+      [
+        "due_routine_reminders",
+        { p_now: "2026-10-25T00:59:59.999Z", p_limit: PAGE },
+      ],
       ["due_reminders", { p_now: "2026-10-25T00:59:59.999Z", p_limit: PAGE }],
     ]);
   });
@@ -167,6 +172,7 @@ describe("runReminders savers first", () => {
       "send g",
       "update",
       "delete",
+      "rpc due_routine_reminders",
       "rpc due_reminders",
       "send s-h1",
       "update",
@@ -205,6 +211,7 @@ describe("runReminders savers first", () => {
     );
     expect(calls.log).toEqual([
       "rpc due_streak_savers",
+      "rpc due_routine_reminders",
       "rpc due_reminders",
       "update",
     ]);
@@ -224,6 +231,7 @@ describe("runReminders time budgets (fake clock)", () => {
     const out = await runReminders({ admin, send: ok(), clock: clock.now });
     expect(calls.rpc.map(([name]) => name)).toEqual([
       "due_streak_savers",
+      "due_routine_reminders",
       "due_reminders",
       "due_reminders",
       "due_reminders",
@@ -745,6 +753,7 @@ describe("runReminders failure reporting", () => {
     // The saver ran first; the failed page isn't retried.
     expect(calls.rpc.map(([n]) => n)).toEqual([
       "due_streak_savers",
+      "due_routine_reminders",
       "due_reminders",
       "due_reminders",
     ]);
