@@ -153,10 +153,11 @@ export function RoutineForm({ habits, initial }: Props) {
             duration_seconds: s.durationSeconds,
           })),
           reminder_time: remind ? reminderTime : null,
-          // Days only matter with a reminder: hidden, they may be empty.
-          reminder_days: remind
-            ? [...reminderDays].sort((a, b) => a - b)
-            : [...ALL_DAYS],
+          // Kept with the reminder off, unless hidden and empty.
+          reminder_days:
+            remind || reminderDays.length > 0
+              ? [...reminderDays].sort((a, b) => a - b)
+              : [...ALL_DAYS],
         });
         if (res.ok) {
           router.push("/today");
@@ -432,11 +433,12 @@ export function RoutineForm({ habits, initial }: Props) {
                   );
                 })}
               </div>
-              {reminderDays.length === 0 ? (
-                <p role="status" className="text-muted text-sm">
-                  Pick at least one day for the reminder.
-                </p>
-              ) : null}
+              {/* Always mounted, so the live region announces the hint. */}
+              <p role="status" className="text-muted text-sm">
+                {reminderDays.length === 0
+                  ? "Pick at least one day for the reminder."
+                  : null}
+              </p>
             </>
           ) : null}
         </fieldset>

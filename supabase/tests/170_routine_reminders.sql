@@ -4,7 +4,7 @@
 -- idempotency), export and log cleanup.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(44);
+select plan(48);
 
 create function pg_temp.as_user(p_uid uuid) returns void language plpgsql as $$
 begin
@@ -203,6 +203,41 @@ select ok((select bool_and(jsonb_array_length(subscriptions) = 1
                            and subscriptions::text not like '%/rr4%' and subscriptions::text not like '%/rr2%')
            from wk where user_id = pg_temp.u(1)),
   'and only that user''s devices');
+
+-- ── The day's snapshot decides when there is one ─────────────────────────────
+-- 2026-12-15 (a Tuesday) has a snapshot that disagrees with the live habits:
+-- habit 9 (live target 1, done once) has target 2 there, and habit 10 (on
+-- Tuesdays live) isn't on it.
+insert into public.routines (id, user_id, name, icon, reminder_time, reminder_days) values
+  ('17c00000-0000-0000-0000-00000000000d', pg_temp.u(1), 'Snap target', 'sun', '09:00', '{2}'),
+  ('17c00000-0000-0000-0000-00000000000e', pg_temp.u(1), 'Snap missing', 'sun', '09:00', '{2}');
+insert into public.routine_steps (routine_id, user_id, habit_id, position) values
+  ('17c00000-0000-0000-0000-00000000000d', pg_temp.u(1), pg_temp.h(9), 0),
+  ('17c00000-0000-0000-0000-00000000000e', pg_temp.u(1), pg_temp.h(10), 0);
+insert into public.daily_schedule (user_id, local_date, scheduled_count) values (pg_temp.u(1), '2026-12-15', 1);
+insert into public.daily_schedule_habits (user_id, local_date, habit_id, difficulty, target_per_day, initial)
+values (pg_temp.u(1), '2026-12-15', pg_temp.h(9), 'easy', 2, true);
+insert into public.habit_completions (habit_id, user_id, local_date, occurrence, base_points, multiplier, points_awarded)
+values (pg_temp.h(9), pg_temp.u(1), '2026-12-15', 1, 10, 1, 10);
+select pg_temp.run('snap', '2026-12-15 09:00:30-10');
+select is((select steps from got where k = 'snap' and routine_id = '17c00000-0000-0000-0000-00000000000d'), 1,
+  'the snapshot''s target decides: one of two done is still a step left');
+select ok(not pg_temp.has('snap', '17c00000-0000-0000-0000-00000000000e'),
+  'a habit missing from the day''s snapshot isn''t a step left');
+
+-- ── Live fallback: a habit created after the reminder's moment ───────────────
+update public.habits set created_at = '2026-12-22 09:30-10' where id = pg_temp.h(11);
+insert into public.routines (id, user_id, name, icon, reminder_time, reminder_days) values
+  ('17c00000-0000-0000-0000-00000000000f', pg_temp.u(1), 'Too new', 'sun', '09:00', '{2}');
+insert into public.routine_steps (routine_id, user_id, habit_id, position) values
+  ('17c00000-0000-0000-0000-00000000000f', pg_temp.u(1), pg_temp.h(11), 0);
+select pg_temp.run('new', '2026-12-22 09:00:30-10');
+select ok(not pg_temp.has('new', '17c00000-0000-0000-0000-00000000000f'),
+  'a habit created after the reminder''s moment isn''t a step left that day');
+
+select throws_ok($$insert into public.routines (user_id, name, icon, reminder_time)
+                   values (pg_temp.u(1), 'x', 'sun', '08:00:30')$$,
+  '23514', null, 'the column refuses a reminder time with seconds');
 
 -- ── Cleanup ─────────────────────────────────────────────────────────────────
 update public.routine_reminder_log set sent_at = now() - interval '8 days'
