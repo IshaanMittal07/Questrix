@@ -241,6 +241,10 @@ select pg_temp.run('t2', '2026-12-08 23:00:30+00');
 select ok(not pg_temp.has('t2', pg_temp.h(1, 9)), 'two of two done: the 13:00 reminder isn''t sent');
 -- 'Later' is live and scheduled every day, but 2026-12-01's snapshot was
 -- taken before it existed (the cap case: snapshot_add_habit didn't add it).
+-- On a real 2026-12-01 the insert above adds it to "today", so undo that to
+-- keep the premise whatever day the suite runs.
+delete from public.daily_schedule_habits
+ where user_id = pg_temp.u(1) and local_date = '2026-12-01' and habit_id = pg_temp.h(1, 8) and not initial;
 select pg_temp.run('x', '2026-12-01 21:00:30+00');
 select ok(not pg_temp.has('x', pg_temp.h(1, 8)), 'a habit missing from the day''s snapshot isn''t reminded that day');
 
