@@ -337,6 +337,84 @@ describe("routineSaveSchema", () => {
   });
 });
 
+describe("routine step substeps", () => {
+  const save = (substeps: unknown) =>
+    routineSaveSchema.safeParse({
+      name: "Skincare",
+      icon: "sun",
+      template_key: null,
+      steps: [
+        {
+          habit_id: uuid(1),
+          duration_seconds: null,
+          ...(substeps === undefined ? {} : { substeps }),
+        },
+      ],
+    });
+  const subs = (substeps: unknown) => save(substeps).data?.steps[0]?.substeps;
+  const message = (substeps: unknown) =>
+    save(substeps).error?.issues[0]?.message;
+  const zw = String.fromCharCode(0x200b);
+  const bom = String.fromCharCode(0xfeff);
+
+  it("default to none when absent, for older callers", () => {
+    expect(save(undefined).success).toBe(true);
+    expect(subs(undefined)).toEqual([]);
+    expect(subs([])).toEqual([]);
+  });
+
+  it("are cleaned and kept in order", () => {
+    expect(subs(["  Cleanse  ", `Tone${zw}`, "Moisturise", "a"])).toEqual([
+      "Cleanse",
+      "Tone",
+      "Moisturise",
+      "a",
+    ]);
+  });
+
+  it("accept the bounds: 10 of them, 60 characters each", () => {
+    const ten = Array.from({ length: 10 }, (_, i) => "x".repeat(60 - i));
+    expect(subs(ten)).toEqual(ten);
+  });
+
+  it("refuse an 11th", () => {
+    expect(message(Array.from({ length: 11 }, (_, i) => `Step ${i + 1}`))).toBe(
+      "At most 10 sub-steps per step",
+    );
+  });
+
+  it("refuse 61 characters, counted after cleaning", () => {
+    expect(message(["x".repeat(61)])).toBe(
+      "A sub-step is at most 60 characters",
+    );
+    expect(subs([`${zw}${"x".repeat(60)}${zw}  `])).toEqual(["x".repeat(60)]);
+  });
+
+  it.each([
+    ["empty", ""],
+    ["blank", "   "],
+    ["invisible only", `${zw}${bom}`],
+  ])("refuse an %s one", (_, text) => {
+    expect(message(["ok", text])).toBe("A sub-step can't be empty");
+  });
+
+  it("cap the raw text at 600 characters before cleaning, as save_routine does", () => {
+    expect(subs([`${" ".repeat(597)}abc`])).toEqual(["abc"]);
+    expect(save([`${" ".repeat(598)}abc`]).success).toBe(false);
+  });
+
+  it.each([
+    ["a number", [5]],
+    ["a null item", ["ok", null]],
+    ["a nested array", [["nested"]]],
+    ["a string", "Cleanse"],
+    ["an object", { 0: "Cleanse" }],
+    ["null", null],
+  ])("refuse %s", (_, value) => {
+    expect(save(value).success).toBe(false);
+  });
+});
+
 describe("routine reminders", () => {
   const valid = {
     name: "Morning",

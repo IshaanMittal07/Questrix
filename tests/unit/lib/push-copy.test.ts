@@ -98,6 +98,78 @@ describe("reminderMessage", () => {
   });
 });
 
+describe("reminderMessage for a routine step", () => {
+  const ctx = {
+    routine_id: "22222222-2222-2222-2222-222222222222",
+    routine_name: "Morning",
+    step_no: 2,
+    step_count: 4,
+  };
+
+  it("says where the step sits and opens the player on it", () => {
+    for (const r of [0, 0.5, 0.99]) {
+      const plain = reminderMessage(row(), () => r);
+      const m = reminderMessage(row(ctx), () => r);
+      expect(m).toEqual({
+        title: plain.title,
+        body: `Step 2 of 4 in Morning. ${plain.body}`,
+        url: "/today?routine=22222222-2222-2222-2222-222222222222&step=11111111-1111-1111-1111-111111111111",
+        tag: plain.tag,
+      });
+    }
+  });
+
+  it("keeps the streak line after the step prefix", () => {
+    const m = reminderMessage(row({ ...ctx, streak: 5 }), () => 0);
+    expect(m.body).toMatch(/^Step 2 of 4 in Morning\. /);
+    expect(m.body).toMatch(/Keep the 5-day streak alive/);
+  });
+
+  it("names step 1 of 1", () => {
+    expect(
+      reminderMessage(row({ ...ctx, step_no: 1, step_count: 1 }), () => 0).body,
+    ).toMatch(/^Step 1 of 1 in Morning\. /);
+  });
+
+  it("url-encodes both ids, so neither can add a parameter", () => {
+    const m = reminderMessage(
+      row({ ...ctx, habit_id: "h&routine=x", routine_id: "r 1#&step=y" }),
+      () => 0,
+    );
+    expect(m.url).toBe(
+      "/today?routine=r%201%23%26step%3Dy&step=h%26routine%3Dx",
+    );
+    const q = new URL(m.url, "https://example.com").searchParams;
+    expect(q.getAll("routine")).toEqual(["r 1#&step=y"]);
+    expect(q.getAll("step")).toEqual(["h&routine=x"]);
+    expect(q.has("habit")).toBe(false);
+  });
+
+  it.each([
+    ["no context", {}],
+    [
+      "all null",
+      { routine_id: null, routine_name: null, step_no: null, step_count: null },
+    ],
+    ["no routine id", { ...ctx, routine_id: null }],
+    ["no routine name", { ...ctx, routine_name: null }],
+    ["an empty routine name", { ...ctx, routine_name: "" }],
+    ["no step number", { ...ctx, step_no: null }],
+    ["no step count", { ...ctx, step_count: undefined }],
+  ])("is the plain habit reminder with %s", (_, over) => {
+    for (const r of [0, 0.99]) {
+      expect(reminderMessage(row(over), () => r)).toEqual(
+        reminderMessage(row(), () => r),
+      );
+    }
+  });
+
+  it("round-trips through JSON as the payload sw.js parses", () => {
+    const m = reminderMessage(row(ctx), () => 0);
+    expect(JSON.parse(JSON.stringify(m))).toEqual(m);
+  });
+});
+
 describe("streakSaverMessage", () => {
   it("names the streak and opens Today", () => {
     const m = streakSaverMessage(7, () => 0);
