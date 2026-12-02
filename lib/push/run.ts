@@ -50,10 +50,10 @@ const reminderSchema = z.object({
   points: z.number().int(),
   streak: z.number().int(),
   // Routine context (20261204000100): null for a habit in no routine.
-  routine_id: z.string().nullish(),
+  routine_id: z.uuid().nullish(),
   routine_name: z.string().nullish(),
-  step_no: z.number().int().nullish(),
-  step_count: z.number().int().nullish(),
+  step_no: z.number().int().positive().nullish(),
+  step_count: z.number().int().positive().nullish(),
   subscriptions: z.unknown(),
 });
 const routineSchema = z.object({

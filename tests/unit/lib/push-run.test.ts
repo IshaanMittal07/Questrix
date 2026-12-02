@@ -79,7 +79,7 @@ describe("runReminders", () => {
 
   it("opens the player on a routine step, and treats null context as none", async () => {
     const ctx = {
-      routine_id: "r1",
+      routine_id: "33333333-3333-4333-8333-333333333333",
       routine_name: "Morning",
       step_no: 2,
       step_count: 3,
@@ -101,18 +101,23 @@ describe("runReminders", () => {
             // A context of the wrong type is malformed, not sent.
             { ...reminder("h4", [sub("d")]), ...ctx, step_no: "2" },
             { ...reminder("h5", [sub("e")]), ...ctx, step_count: 1.5 },
+            { ...reminder("h6", [sub("f")]), ...ctx, routine_id: "r1" },
+            { ...reminder("h7", [sub("g")]), ...ctx, step_no: 0 },
           ],
         },
       ],
     });
     const send = vi.fn(async () => {});
     const out = await runReminders({ admin, send, random: () => 0 });
-    expect(out).toEqual({ ...ZERO, sent: 3, malformed: 2 });
+    expect(out).toEqual({ ...ZERO, sent: 3, malformed: 4 });
     const payloads = send.mock.calls.map((c) =>
       JSON.parse((c as unknown as [unknown, string])[1]),
     );
     expect(payloads.map((p) => [p.tag, p.url])).toEqual([
-      ["habit-h1", "/today?routine=r1&step=h1"],
+      [
+        "habit-h1",
+        "/today?routine=33333333-3333-4333-8333-333333333333&step=h1",
+      ],
       ["habit-h2", "/today?habit=h2"],
       ["habit-h3", "/today?habit=h3"],
     ]);

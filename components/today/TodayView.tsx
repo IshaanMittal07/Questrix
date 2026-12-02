@@ -277,6 +277,8 @@ export function TodayView({
     url.searchParams.delete(kind);
     url.searchParams.delete("step");
     window.history.replaceState(window.history.state, "", url);
+    // Routines load with the page (one Promise.all), so they're here on the
+    // first run; the params are gone by any later run.
     if (kind === "routine" && stepHabit) {
       const routine = routines?.find((r) => r.id === id);
       const startAt =

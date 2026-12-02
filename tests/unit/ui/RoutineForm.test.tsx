@@ -755,7 +755,7 @@ describe("RoutineForm sub-steps", { timeout: 20_000 }, () => {
     );
     await user.type(screen.getByLabelText("Sub-step 10 for Skincare"), "S10");
     const full = screen.getByRole("button", {
-      name: "10 sub-steps (the most)",
+      name: "Skincare: 10 sub-steps (the most)",
     });
     expect(full).toBeDisabled();
     expect(

@@ -101,7 +101,9 @@ export function reminderMessage(
         }
       : null;
   if (inRoutine) {
-    body = `Step ${inRoutine.no} of ${inRoutine.count} in ${inRoutine.name}. ${body}`;
+    // No "Morning!." when the name ends in its own punctuation.
+    const stop = /[.!?…]$/u.test(inRoutine.name) ? "" : ".";
+    body = `Step ${inRoutine.no} of ${inRoutine.count} in ${inRoutine.name}${stop} ${body}`;
   }
   return {
     // #121: icons are SVG keys now; a notification shows the title alone.
