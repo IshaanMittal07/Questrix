@@ -77,6 +77,49 @@ describe("runReminders", () => {
     ]);
   });
 
+  it("opens the player on a routine step, and treats null context as none", async () => {
+    const ctx = {
+      routine_id: "r1",
+      routine_name: "Morning",
+      step_no: 2,
+      step_count: 3,
+    };
+    const { admin } = fakeAdmin({
+      due_reminders: [
+        {
+          data: [
+            { ...reminder("h1", [sub("a")]), ...ctx },
+            {
+              ...reminder("h2", [sub("b")]),
+              routine_id: null,
+              routine_name: null,
+              step_no: null,
+              step_count: null,
+            },
+            // An older function's row, without the new columns.
+            reminder("h3", [sub("c")]),
+            // A context of the wrong type is malformed, not sent.
+            { ...reminder("h4", [sub("d")]), ...ctx, step_no: "2" },
+            { ...reminder("h5", [sub("e")]), ...ctx, step_count: 1.5 },
+          ],
+        },
+      ],
+    });
+    const send = vi.fn(async () => {});
+    const out = await runReminders({ admin, send, random: () => 0 });
+    expect(out).toEqual({ ...ZERO, sent: 3, malformed: 2 });
+    const payloads = send.mock.calls.map((c) =>
+      JSON.parse((c as unknown as [unknown, string])[1]),
+    );
+    expect(payloads.map((p) => [p.tag, p.url])).toEqual([
+      ["habit-h1", "/today?routine=r1&step=h1"],
+      ["habit-h2", "/today?habit=h2"],
+      ["habit-h3", "/today?habit=h3"],
+    ]);
+    expect(payloads[0].body).toMatch(/^Step 2 of 3 in Morning\. /);
+    expect(payloads[1].body).not.toMatch(/^Step /);
+  });
+
   it("reports a due_routine_reminders error and still sends habit reminders", async () => {
     const { admin } = fakeAdmin({
       due_routine_reminders: [{ error: { code: "57014" } }],

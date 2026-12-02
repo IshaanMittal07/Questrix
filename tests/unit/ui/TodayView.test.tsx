@@ -1714,3 +1714,202 @@ describe("TodayView routines and week strip", () => {
     });
   });
 });
+
+// 20261204000100: a step reminder opens /today?routine=<id>&step=<habit id>.
+describe("TodayView step link (?routine=<id>&step=<habit id>)", () => {
+  let replaceState: ReturnType<typeof vi.spyOn>;
+  let scrollIntoView: ReturnType<typeof vi.fn>;
+
+  beforeAll(() => {
+    const proto = HTMLDialogElement.prototype;
+    if (typeof proto.showModal !== "function") {
+      proto.showModal = function (this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+      };
+    }
+    if (typeof proto.close !== "function") {
+      proto.close = function (this: HTMLDialogElement) {
+        this.removeAttribute("open");
+        this.dispatchEvent(new Event("close"));
+      };
+    }
+  });
+
+  beforeEach(() => {
+    scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView =
+      scrollIntoView as unknown as Element["scrollIntoView"];
+    replaceState = vi.spyOn(window.history, "replaceState");
+  });
+
+  afterEach(() => {
+    replaceState.mockRestore();
+    window.history.replaceState(null, "", "/");
+    // @ts-expect-error -- remove the test double from jsdom's prototype.
+    delete Element.prototype.scrollIntoView;
+  });
+
+  const morning: RoutineView = {
+    id: "r1",
+    name: "Morning",
+    icon: "sun",
+    templateKey: null,
+    reminderTime: null,
+    reminderDays: [0, 1, 2, 3, 4, 5, 6],
+    steps: [
+      {
+        habitId: "h1",
+        title: "Read",
+        icon: "book",
+        kind: "scheduled",
+        targetPerDay: 1,
+        durationSeconds: null,
+        substeps: [],
+      },
+      {
+        habitId: "h2",
+        title: "Drink water",
+        icon: "water",
+        kind: "scheduled",
+        targetPerDay: 3,
+        durationSeconds: null,
+        substeps: ["Fill the glass", "Drink it"],
+      },
+    ],
+  };
+  const evening: RoutineView = {
+    ...morning,
+    id: "r2",
+    name: "Evening",
+    steps: [morning.steps[1]!],
+  };
+
+  const visit = (search: string) =>
+    window.history.replaceState({ k: "nav" }, "", `/today${search}`);
+  function renderWith(routines?: RoutineView[]) {
+    return render(
+      <ToastProvider>
+        <TodayView today={day()} routines={routines} />
+      </ToastProvider>,
+    );
+  }
+  const player = (name: string) => screen.getByRole("dialog", { name });
+
+  it("opens the routine's player on that step and drops both params", () => {
+    visit("?routine=r1&step=h2&tab=x");
+    replaceState.mockClear();
+    renderWith([morning, evening]);
+    expect(player("Morning")).toHaveTextContent("Step 2 of 2");
+    expect(player("Morning")).toHaveTextContent("Drink water");
+    // The step's sub-steps are there to tick.
+    expect(
+      within(player("Morning")).getByRole("checkbox", {
+        name: "Fill the glass",
+      }),
+    ).not.toBeChecked();
+    expect(screen.queryByRole("dialog", { name: "Evening" })).toBeNull();
+    expect(replaceState).toHaveBeenCalledOnce();
+    expect(replaceState.mock.calls[0]![0]).toEqual({ k: "nav" });
+    expect(window.location.pathname).toBe("/today");
+    expect(window.location.search).toBe("?tab=x");
+    // Opening the player replaces the card jump.
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("opens the named routine when the habit is in several", () => {
+    visit("?routine=r2&step=h2");
+    renderWith([morning, evening]);
+    expect(player("Evening")).toHaveTextContent("Step 1 of 1");
+    expect(screen.queryByRole("dialog", { name: "Morning" })).toBeNull();
+  });
+
+  it("completes that step through completeHabit and counts only the steps run", async () => {
+    const user = userEvent.setup();
+    completeHabit.mockResolvedValue({
+      ok: true,
+      event: event({ points_awarded: 15 }),
+      today: day(),
+    });
+    visit("?routine=r1&step=h2");
+    renderWith([morning]);
+    const p = player("Morning");
+    await user.click(
+      within(p).getByRole("button", { name: "Done: Drink water" }),
+    );
+    expect(completeHabit).toHaveBeenCalledOnce();
+    expect(completeHabit).toHaveBeenCalledWith("h2");
+    const done = await within(p).findByTestId("routine-finished");
+    const val = (term: string) =>
+      within(done).getByText(term, { selector: "dt" }).nextElementSibling!
+        .textContent;
+    expect([val("Done"), val("Skipped"), val("Points")]).toEqual([
+      "1",
+      "0",
+      "+15",
+    ]);
+  });
+
+  it("starts from the first step when started again from its card", async () => {
+    const user = userEvent.setup();
+    visit("?routine=r1&step=h2");
+    renderWith([morning]);
+    await user.click(
+      within(player("Morning")).getByRole("button", { name: "Close routine" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Start Morning" }));
+    expect(player("Morning")).toHaveTextContent("Step 1 of 2");
+  });
+
+  it("falls back to focusing the routine's Start for a step it doesn't hold", () => {
+    visit("?routine=r1&step=nope");
+    renderWith([morning]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Start Morning" }),
+    );
+    expect(window.location.search).toBe("");
+  });
+
+  it("ignores an unknown routine, still dropping both params", () => {
+    visit("?routine=gone&step=h1");
+    replaceState.mockClear();
+    expect(() => renderWith([morning])).not.toThrow();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
+    expect(replaceState).toHaveBeenCalledOnce();
+    expect(window.location.search).toBe("");
+  });
+
+  it("ignores a step without routines loaded", () => {
+    visit("?routine=r1&step=h1");
+    expect(() => renderWith(undefined)).not.toThrow();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(window.location.search).toBe("");
+  });
+
+  it("ignores step on a habit link, opening no player", () => {
+    visit("?habit=h1&step=h2");
+    renderWith([morning]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(card("h1").querySelector("button"));
+    expect(window.location.search).toBe("");
+  });
+
+  it("only opens once: new routines after the params are gone don't reopen it", async () => {
+    const user = userEvent.setup();
+    visit("?routine=r1&step=h2");
+    const { rerender } = renderWith([morning]);
+    await user.click(
+      within(player("Morning")).getByRole("button", { name: "Close routine" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    rerender(
+      <ToastProvider>
+        <TodayView today={day()} routines={[{ ...morning }]} />
+      </ToastProvider>,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

@@ -338,3 +338,147 @@ describe("RoutinePlayer", () => {
     at(1, 2);
   });
 });
+
+describe("RoutinePlayer startAt (a step reminder)", () => {
+  function playFrom(
+    startAt: number,
+    steps: RoutineStepView[],
+    habits: TodayHabit[],
+  ) {
+    const onComplete = vi.fn(async () => ({ ok: true as const, points: 10 }));
+    render(
+      <RoutinePlayer
+        routine={routine(steps)}
+        habits={habits}
+        streak={3}
+        onComplete={onComplete}
+        onClose={vi.fn()}
+        startAt={startAt}
+      />,
+    );
+    return { onComplete };
+  }
+  const four = ["a", "b", "c", "d"];
+  const segs = () => [...dialog().querySelector("ol")!.children];
+
+  it("opens on that step, and earlier steps count as neither done nor skipped", async () => {
+    const user = userEvent.setup();
+    const { onComplete } = playFrom(
+      2,
+      four.map((x) => step(x)),
+      four.map((x) => habit(x)),
+    );
+    at(3, 4);
+    expect(dialog()).toHaveTextContent("Habit c");
+    // The steps before are untouched; this one is current.
+    expect(segs().map((li) => li.className)).toEqual([
+      expect.stringContaining("bg-surface-2"),
+      expect.stringContaining("bg-surface-2"),
+      expect.stringContaining("bg-cyan/50"),
+      expect.stringContaining("bg-surface-2"),
+    ]);
+    await user.click(doneBtn("Habit c"));
+    at(4, 4);
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    expect(totals()).toEqual({ done: "1", skipped: "1", points: "+10" });
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete.mock.calls[0]).toEqual([habit("c")]);
+    // Finished: the two never shown aren't marked done or skipped.
+    expect(segs().map((li) => li.className)).toEqual([
+      expect.stringContaining("bg-surface-2"),
+      expect.stringContaining("bg-surface-2"),
+      expect.stringMatching(/^bg-cyan /),
+      expect.stringContaining("bg-white/30"),
+    ]);
+  });
+
+  it("counts not-today and already-done steps after startAt as before", async () => {
+    const user = userEvent.setup();
+    playFrom(
+      1,
+      four.map((x) => step(x)),
+      [habit("a"), habit("b", { done: 1 }), habit("d")],
+    );
+    at(2, 4);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(doneBtn("Habit d"));
+    expect(totals()).toEqual({ done: "2", skipped: "1", points: "+10" });
+  });
+
+  it.each([
+    [-3, 1],
+    [0, 1],
+    [1.9, 2],
+    [3, 3],
+    [99, 3],
+    [Number.NaN, 1],
+    [Number.POSITIVE_INFINITY, 3],
+    [Number.NEGATIVE_INFINITY, 1],
+  ])("clamps startAt %s to step %i", (startAt, shown) => {
+    playFrom(
+      startAt,
+      ["a", "b", "c"].map((x) => step(x)),
+      ["a", "b", "c"].map((x) => habit(x)),
+    );
+    at(shown, 3);
+  });
+});
+
+describe("RoutinePlayer sub-steps", () => {
+  const legend = () => dialog().querySelector("fieldset legend");
+  const box = (name: string) => screen.getByRole("checkbox", { name });
+
+  it("lists a step's sub-steps to tick, counting what's left", async () => {
+    const user = userEvent.setup();
+    const { onComplete } = play(
+      [step("a", { substeps: ["Cleanse", "Tone", "Moisturise"] })],
+      [habit("a")],
+    );
+    expect(screen.getByRole("group")).toBeInTheDocument();
+    expect(legend()).toHaveTextContent("Habit a: 3 of 3 to go");
+    expect(box("Tone")).not.toBeChecked();
+    await user.click(box("Tone"));
+    expect(box("Tone")).toBeChecked();
+    expect(legend()).toHaveTextContent("Habit a: 2 of 3 to go");
+    await user.click(box("Cleanse"));
+    await user.click(box("Moisturise"));
+    expect(legend()).toHaveTextContent("Habit a: all sub-steps ticked");
+    await user.click(box("Tone"));
+    expect(legend()).toHaveTextContent("Habit a: 1 of 3 to go");
+    // Ticks save nothing.
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("lets Done complete the step with sub-steps left", async () => {
+    const user = userEvent.setup();
+    const { onComplete } = play(
+      [step("a", { substeps: ["One", "Two"] }), step("b")],
+      [habit("a"), habit("b")],
+    );
+    await user.click(doneBtn("Habit a"));
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    at(2, 2);
+    // A step without sub-steps shows no list.
+    expect(screen.queryByRole("group")).toBeNull();
+  });
+
+  it("starts each step's ticks clear, even with the same sub-steps", async () => {
+    const user = userEvent.setup();
+    play(
+      [
+        step("a", { substeps: ["Rinse", "Dry"] }),
+        step("b", { substeps: ["Rinse", "Dry"] }),
+      ],
+      [habit("a"), habit("b")],
+    );
+    await user.click(box("Rinse"));
+    await user.click(box("Dry"));
+    expect(legend()).toHaveTextContent("all sub-steps ticked");
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    at(2, 2);
+    expect(legend()).toHaveTextContent("Habit b: 2 of 2 to go");
+    expect(box("Rinse")).not.toBeChecked();
+    expect(box("Dry")).not.toBeChecked();
+  });
+});

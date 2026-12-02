@@ -600,3 +600,196 @@ describe("RoutineForm reminder", { timeout: 20_000 }, () => {
     );
   });
 });
+
+describe("RoutineForm sub-steps", { timeout: 20_000 }, () => {
+  const skincare = (substeps: string[]): RoutineView => ({
+    id: "r1",
+    name: "Evening",
+    icon: "moon",
+    templateKey: null,
+    reminderTime: null,
+    reminderDays: [0, 1, 2, 3, 4, 5, 6],
+    steps: [
+      {
+        habitId: "cream",
+        title: "Skincare",
+        icon: "book",
+        kind: "scheduled",
+        targetPerDay: 1,
+        durationSeconds: null,
+        substeps,
+      },
+      {
+        habitId: "plan",
+        title: "Plan top 3",
+        icon: "book",
+        kind: "scheduled",
+        targetPerDay: 1,
+        durationSeconds: 60,
+        substeps: [],
+      },
+    ],
+  });
+  const rows = (title: string) =>
+    within(screen.getByRole("list", { name: `Sub-steps for ${title}` }))
+      .getAllByRole("textbox")
+      .map((i) => (i as HTMLInputElement).value);
+  const savedSteps = () =>
+    (lastSave()[1] as { steps: { habit_id: string; substeps: string[] }[] })
+      .steps;
+
+  it("pre-fills saved sub-steps and saves them with their step", async () => {
+    const user = userEvent.setup();
+    render(
+      <RoutineForm
+        habits={HABITS}
+        initial={skincare(["Cleanse", "Tone", "Moisturise"])}
+      />,
+    );
+    expect(rows("Skincare")).toEqual(["Cleanse", "Tone", "Moisturise"]);
+    expect(screen.getByLabelText("Sub-step 2 for Skincare")).toHaveValue(
+      "Tone",
+    );
+    // A step without any stays one row: no list, just the add button.
+    expect(
+      screen.queryByRole("list", { name: "Sub-steps for Plan top 3" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Add sub-step to Plan top 3" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save routine" }));
+    expect(savedSteps()).toEqual([
+      {
+        habit_id: "cream",
+        duration_seconds: null,
+        substeps: ["Cleanse", "Tone", "Moisturise"],
+      },
+      { habit_id: "plan", duration_seconds: 60, substeps: [] },
+    ]);
+  });
+
+  it("adds a row focused, and Enter adds the next instead of submitting", async () => {
+    const user = userEvent.setup();
+    render(<RoutineForm habits={HABITS} initial={skincare([])} />);
+    await user.click(
+      screen.getByRole("button", { name: "Add sub-step to Skincare" }),
+    );
+    const first = screen.getByLabelText("Sub-step 1 for Skincare");
+    expect(first).toHaveAttribute("maxLength", "60");
+    await waitFor(() => expect(first).toHaveFocus());
+    await user.keyboard("Cleanse{Enter}");
+    expect(saveRoutine).not.toHaveBeenCalled();
+    const second = screen.getByLabelText("Sub-step 2 for Skincare");
+    await waitFor(() => expect(second).toHaveFocus());
+    await user.keyboard("Tone");
+    expect(rows("Skincare")).toEqual(["Cleanse", "Tone"]);
+    // The other step's sub-steps are its own.
+    expect(
+      screen.queryByRole("list", { name: "Sub-steps for Plan top 3" }),
+    ).toBeNull();
+  });
+
+  it("drops blank rows on save, and sends the text as typed for the server to clean", async () => {
+    const user = userEvent.setup();
+    render(<RoutineForm habits={HABITS} initial={skincare(["Cleanse"])} />);
+    const add = screen.getByRole("button", {
+      name: "Add sub-step to Skincare",
+    });
+    await user.click(add);
+    await user.click(add);
+    await user.type(
+      screen.getByLabelText("Sub-step 3 for Skincare"),
+      "  Tone ",
+    );
+    await user.click(add);
+    await user.type(screen.getByLabelText("Sub-step 4 for Skincare"), "   ");
+    expect(rows("Skincare")).toEqual(["Cleanse", "", "  Tone ", "   "]);
+    await user.click(screen.getByRole("button", { name: "Save routine" }));
+    expect(savedSteps()[0]?.substeps).toEqual(["Cleanse", "  Tone "]);
+  });
+
+  it("removes the right row", async () => {
+    const user = userEvent.setup();
+    render(
+      <RoutineForm
+        habits={HABITS}
+        initial={skincare(["One", "Two", "Three"])}
+      />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Remove sub-step 2 from Skincare" }),
+    );
+    expect(rows("Skincare")).toEqual(["One", "Three"]);
+    await user.click(
+      screen.getByRole("button", { name: "Remove sub-step 1 from Skincare" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Remove sub-step 1 from Skincare" }),
+    );
+    expect(
+      screen.queryByRole("list", { name: "Sub-steps for Skincare" }),
+    ).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save routine" }));
+    expect(savedSteps()[0]?.substeps).toEqual([]);
+  });
+
+  it("stops at 10, by the button and by Enter", async () => {
+    const user = userEvent.setup();
+    const nine = Array.from({ length: 9 }, (_, i) => `S${i + 1}`);
+    render(<RoutineForm habits={HABITS} initial={skincare(nine)} />);
+    await user.click(
+      screen.getByRole("button", { name: "Add sub-step to Skincare" }),
+    );
+    await user.type(screen.getByLabelText("Sub-step 10 for Skincare"), "S10");
+    const full = screen.getByRole("button", {
+      name: "10 sub-steps (the most)",
+    });
+    expect(full).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Add sub-step to Skincare" }),
+    ).toBeNull();
+    fireEvent.keyDown(screen.getByLabelText("Sub-step 10 for Skincare"), {
+      key: "Enter",
+    });
+    expect(rows("Skincare")).toHaveLength(10);
+    expect(saveRoutine).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: "Remove sub-step 1 from Skincare" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Add sub-step to Skincare" }),
+    ).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Save routine" }));
+    expect(savedSteps()[0]?.substeps).toEqual([...nine.slice(1), "S10"]);
+  });
+
+  it("keeps each step's sub-steps when steps are reordered", async () => {
+    const user = userEvent.setup();
+    render(<RoutineForm habits={HABITS} initial={skincare(["Cleanse"])} />);
+    await user.click(
+      screen.getByRole("button", { name: "Move Plan top 3 up" }),
+    );
+    expect(rows("Skincare")).toEqual(["Cleanse"]);
+    await user.click(screen.getByRole("button", { name: "Save routine" }));
+    expect(savedSteps().map((s) => [s.habit_id, s.substeps])).toEqual([
+      ["plan", []],
+      ["cream", ["Cleanse"]],
+    ]);
+  });
+
+  it("starts a newly added step with none", async () => {
+    const user = userEvent.setup();
+    render(<RoutineForm habits={HABITS} initial={skincare(["Cleanse"])} />);
+    await user.selectOptions(addSelect(), "water");
+    await user.click(screen.getByRole("button", { name: "Add step" }));
+    expect(
+      screen.queryByRole("list", { name: "Sub-steps for Drink water" }),
+    ).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save routine" }));
+    expect(savedSteps()[2]).toEqual({
+      habit_id: "water",
+      duration_seconds: null,
+      substeps: [],
+    });
+  });
+});
