@@ -11,6 +11,14 @@ export type ReminderRow = {
   category: string;
   points: number;
   streak: number;
+  /**
+   * The first routine holding the habit as a step (20261204000100), its
+   * step number and active step count. Null or absent when in none.
+   */
+  routine_id?: string | null;
+  routine_name?: string | null;
+  step_no?: number | null;
+  step_count?: number | null;
 };
 
 export type PushMessage = {
@@ -82,11 +90,26 @@ export function reminderMessage(
   let body = pick(lines, random)(r);
   // Only a live streak of 2+ is worth naming; 0 means "don't claim one".
   if (r.streak >= 2) body += ` Keep the ${r.streak}-day streak alive 🔥`;
+  // A routine step: say where it sits, and open the player on it.
+  const inRoutine =
+    r.routine_id && r.routine_name && r.step_no && r.step_count
+      ? {
+          id: r.routine_id,
+          name: r.routine_name,
+          no: r.step_no,
+          count: r.step_count,
+        }
+      : null;
+  if (inRoutine) {
+    body = `Step ${inRoutine.no} of ${inRoutine.count} in ${inRoutine.name}. ${body}`;
+  }
   return {
     // #121: icons are SVG keys now; a notification shows the title alone.
     title: r.title,
     body,
-    url: `/today?habit=${encodeURIComponent(r.habit_id)}`,
+    url: inRoutine
+      ? `/today?routine=${encodeURIComponent(inRoutine.id)}&step=${encodeURIComponent(r.habit_id)}`
+      : `/today?habit=${encodeURIComponent(r.habit_id)}`,
     tag: `habit-${r.habit_id}`,
   };
 }

@@ -25,6 +25,8 @@ type Props = {
   streak: number;
   onComplete: (habit: TodayHabit) => Promise<StepOutcome>;
   onClose: () => void;
+  /** The step to open on (a step reminder); earlier steps aren't counted. */
+  startAt?: number;
 };
 
 function clock(s: number) {
@@ -45,10 +47,14 @@ export function RoutinePlayer({
   streak,
   onComplete,
   onClose,
+  startAt = 0,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [index, setIndex] = useState(0);
-  const [results, setResults] = useState<Result[]>([]);
+  const [index, setIndex] = useState(() =>
+    Math.max(0, Math.min(Math.trunc(startAt) || 0, routine.steps.length - 1)),
+  );
+  // By step index: steps before startAt have none.
+  const [results, setResults] = useState<(Result | undefined)[]>([]);
   const [points, setPoints] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -71,7 +77,11 @@ export function RoutinePlayer({
 
   function next(r: Result) {
     setError("");
-    setResults((x) => [...x, r]);
+    setResults((x) => {
+      const out = [...x];
+      out[index] = r;
+      return out;
+    });
     setIndex((i) => i + 1);
   }
 
@@ -128,7 +138,9 @@ export function RoutinePlayer({
                 i < index
                   ? results[i] === "done" || results[i] === "already"
                     ? "bg-cyan h-1.5 flex-1 rounded-full"
-                    : "h-1.5 flex-1 rounded-full bg-white/30"
+                    : results[i] === undefined
+                      ? "bg-surface-2 h-1.5 flex-1 rounded-full"
+                      : "h-1.5 flex-1 rounded-full bg-white/30"
                   : i === index
                     ? "bg-cyan/50 h-1.5 flex-1 rounded-full"
                     : "bg-surface-2 h-1.5 flex-1 rounded-full"
@@ -188,6 +200,15 @@ export function RoutinePlayer({
             {step.durationSeconds !== null && !blocked ? (
               // Keyed per step, so each step's timer starts fresh.
               <StepTimer key={index} seconds={step.durationSeconds} />
+            ) : null}
+
+            {step.substeps.length > 0 ? (
+              // Keyed per step, so ticks start clear on each step.
+              <SubstepList
+                key={index}
+                title={step.title}
+                items={step.substeps}
+              />
             ) : null}
 
             {blocked ? (
@@ -269,5 +290,45 @@ function StepTimer({ seconds }: { seconds: number }) {
         {left === 0 ? "Time's up" : ticking ? "Pause timer" : "Start timer"}
       </Button>
     </div>
+  );
+}
+
+/**
+ * A step's sub-steps as a tick list. Ticks are a guide for this run only:
+ * nothing is saved, and Done works with any of them left.
+ */
+function SubstepList({ title, items }: { title: string; items: string[] }) {
+  const [ticked, setTicked] = useState<boolean[]>(() => items.map(() => false));
+  const left = ticked.filter((t) => !t).length;
+  return (
+    <fieldset className="w-full text-left">
+      <legend className="text-muted mb-2 text-sm">
+        {title}:{" "}
+        {left === 0
+          ? "all sub-steps ticked"
+          : `${left} of ${items.length} to go`}
+      </legend>
+      <ul className="flex flex-col gap-1">
+        {items.map((text, k) => (
+          <li key={k}>
+            <label className="bg-surface flex min-h-11 items-center gap-3 rounded-xl px-3 py-2">
+              <input
+                type="checkbox"
+                checked={ticked[k] ?? false}
+                onChange={(e) =>
+                  setTicked((t) =>
+                    t.map((x, j) => (j === k ? e.target.checked : x)),
+                  )
+                }
+                className="accent-cyan size-5 shrink-0"
+              />
+              <span className={ticked[k] ? "text-muted line-through" : ""}>
+                {text}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
   );
 }

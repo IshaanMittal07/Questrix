@@ -20,6 +20,29 @@ export const routineStepSchema = z.strictObject({
     .min(ROUTINE_LIMITS.durationMin, "A timer is at least 10 seconds")
     .max(ROUTINE_LIMITS.durationMax, "A timer is at most 60 minutes")
     .nullable(),
+  // Guides only (20261204000100). Optional for older callers. The raw text
+  // is capped before cleaning, as save_routine does.
+  substeps: z
+    .array(
+      z
+        .string()
+        .max(ROUTINE_LIMITS.substepMax * 10)
+        .transform(cleanHabitText)
+        .pipe(
+          z
+            .string()
+            .min(1, "A sub-step can't be empty")
+            .max(
+              ROUTINE_LIMITS.substepMax,
+              `A sub-step is at most ${ROUTINE_LIMITS.substepMax} characters`,
+            ),
+        ),
+    )
+    .max(
+      ROUTINE_LIMITS.substepsMax,
+      `At most ${ROUTINE_LIMITS.substepsMax} sub-steps per step`,
+    )
+    .default([]),
 });
 
 export const routineSaveSchema = z.strictObject({

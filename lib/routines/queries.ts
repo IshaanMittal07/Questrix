@@ -16,6 +16,7 @@ type Row = {
   routine_steps: {
     position: number;
     duration_seconds: number | null;
+    substeps: string[] | null;
     habits: {
       id: string;
       title: string;
@@ -38,7 +39,7 @@ export const listRoutines = cache(async (): Promise<RoutineView[]> => {
   const { data, error } = await s.supabase
     .from("routines")
     .select(
-      "id, name, icon, template_key, reminder_time, reminder_days, routine_steps (position, duration_seconds, habits (id, title, icon, kind, target_per_day, archived_at))",
+      "id, name, icon, template_key, reminder_time, reminder_days, routine_steps (position, duration_seconds, substeps, habits (id, title, icon, kind, target_per_day, archived_at))",
     )
     .eq("user_id", s.userId)
     .order("sort_order")
@@ -86,6 +87,7 @@ function toView(r: Row): RoutineView {
                     : ("scheduled" as const),
                 targetPerDay: st.habits.target_per_day,
                 durationSeconds: st.duration_seconds,
+                substeps: st.substeps ?? [],
               },
             ]
           : [],

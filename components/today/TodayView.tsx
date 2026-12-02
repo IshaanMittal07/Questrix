@@ -205,7 +205,10 @@ export function TodayView({
   const [error, setError] = useState("");
   const [floats, setFloats] = useState<Float[]>([]);
   const [confetti, setConfetti] = useState(0);
-  const [playing, setPlaying] = useState<RoutineView | null>(null);
+  const [playing, setPlaying] = useState<{
+    routine: RoutineView;
+    startAt: number;
+  } | null>(null);
   const floatKey = useRef(0);
 
   // With cacheComponents the route is hidden (Activity), not unmounted, when
@@ -261,15 +264,28 @@ export function TodayView({
 
   // A notification opens /today?habit=<id> (plan §7.1) or
   // /today?routine=<id>: bring that card into view and focus its main
-  // button (a routine's Start), once. An unknown id is
-  // ignored. The parameter is then dropped, so a reload doesn't jump again.
+  // button (a routine's Start), once. A step reminder adds &step=<habit id>
+  // and opens the routine's player on that step (20261204000100). An
+  // unknown id is ignored. The parameters are then dropped, so a reload
+  // doesn't jump again (and a later run of this effect finds none).
   useEffect(() => {
     const url = new URL(window.location.href);
     const kind = url.searchParams.has("routine") ? "routine" : "habit";
     const id = url.searchParams.get(kind);
     if (!id) return;
+    const stepHabit = url.searchParams.get("step");
     url.searchParams.delete(kind);
+    url.searchParams.delete("step");
     window.history.replaceState(window.history.state, "", url);
+    if (kind === "routine" && stepHabit) {
+      const routine = routines?.find((r) => r.id === id);
+      const startAt =
+        routine?.steps.findIndex((st) => st.habitId === stepHabit) ?? -1;
+      if (routine && startAt >= 0) {
+        setPlaying({ routine, startAt });
+        return;
+      }
+    }
     const card = Array.from(
       document.querySelectorAll<HTMLElement>(`[data-${kind}]`),
     ).find((el) => el.dataset[kind] === id);
@@ -286,7 +302,7 @@ export function TodayView({
         kind === "routine" ? 'button[aria-label^="Start "]' : "button",
       )
       ?.focus({ preventScroll: true });
-  }, []);
+  }, [routines]);
 
   useEffect(() => {
     if (!confetti) return;
@@ -576,7 +592,10 @@ export function TodayView({
       ) : null}
 
       {routines ? (
-        <RoutinesSection routines={routines} onStart={setPlaying} />
+        <RoutinesSection
+          routines={routines}
+          onStart={(routine) => setPlaying({ routine, startAt: 0 })}
+        />
       ) : null}
 
       {today.habits.length === 0 ? (
@@ -618,8 +637,9 @@ export function TodayView({
       {playing ? (
         <RoutinePlayer
           // A new run each time it's started.
-          key={playing.id}
-          routine={playing}
+          key={playing.routine.id}
+          routine={playing.routine}
+          startAt={playing.startAt}
           habits={today.habits}
           streak={today.current_streak}
           onComplete={complete}

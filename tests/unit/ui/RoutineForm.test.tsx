@@ -96,10 +96,10 @@ describe("RoutineForm (create)", { timeout: 20_000 }, () => {
         reminder_time: null,
         reminder_days: [0, 1, 2, 3, 4, 5, 6],
         steps: [
-          { habit_id: "water", duration_seconds: null },
-          { habit_id: "stretch", duration_seconds: 300 },
-          { habit_id: "plan", duration_seconds: null },
-          { habit_id: "cream", duration_seconds: null },
+          { habit_id: "water", duration_seconds: null, substeps: [] },
+          { habit_id: "stretch", duration_seconds: 300, substeps: [] },
+          { habit_id: "plan", duration_seconds: null, substeps: [] },
+          { habit_id: "cream", duration_seconds: null, substeps: [] },
         ],
       },
     ]);
@@ -187,8 +187,8 @@ describe("RoutineForm (create)", { timeout: 20_000 }, () => {
         reminder_time: null,
         reminder_days: [0, 1, 2, 3, 4, 5, 6],
         steps: [
-          { habit_id: "water", duration_seconds: null },
-          { habit_id: "stretch", duration_seconds: 1200 },
+          { habit_id: "water", duration_seconds: null, substeps: [] },
+          { habit_id: "stretch", duration_seconds: 1200, substeps: [] },
         ],
       },
     ]);
@@ -300,6 +300,7 @@ describe("RoutineForm (edit)", { timeout: 20_000 }, () => {
         kind: "scheduled",
         targetPerDay: 1,
         durationSeconds: 120,
+        substeps: [],
       },
       {
         habitId: "plan",
@@ -308,6 +309,7 @@ describe("RoutineForm (edit)", { timeout: 20_000 }, () => {
         kind: "scheduled",
         targetPerDay: 1,
         durationSeconds: null,
+        substeps: [],
       },
     ],
   };
@@ -330,8 +332,8 @@ describe("RoutineForm (edit)", { timeout: 20_000 }, () => {
         reminder_time: null,
         reminder_days: [0, 1, 2, 3, 4, 5, 6],
         steps: [
-          { habit_id: "cream", duration_seconds: 120 },
-          { habit_id: "plan", duration_seconds: null },
+          { habit_id: "cream", duration_seconds: 120, substeps: [] },
+          { habit_id: "plan", duration_seconds: null, substeps: [] },
         ],
       },
     ]);

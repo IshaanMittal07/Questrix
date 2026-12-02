@@ -1474,6 +1474,7 @@ describe("TodayView routines and week strip", () => {
         kind: "scheduled",
         targetPerDay: 1,
         durationSeconds: null,
+        substeps: [],
       },
       {
         habitId: "h2",
@@ -1482,6 +1483,7 @@ describe("TodayView routines and week strip", () => {
         kind: "scheduled",
         targetPerDay: 3,
         durationSeconds: null,
+        substeps: [],
       },
     ],
   };
