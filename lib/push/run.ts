@@ -49,12 +49,18 @@ const reminderSchema = z.object({
   category: z.string(),
   points: z.number().int(),
   streak: z.number().int(),
-  // Routine context (20261204000100): null for a habit in no routine.
-  routine_id: z.uuid().nullish(),
-  routine_name: z.string().nullish(),
-  step_no: z.number().int().positive().nullish(),
-  step_count: z.number().int().positive().nullish(),
   subscriptions: z.unknown(),
+});
+/**
+ * A habit reminder's routine context (20261204000100), null for a habit in
+ * no routine. Parsed on its own: the row is already logged, so a bad
+ * context sends the plain habit reminder rather than losing the push.
+ */
+const stepContextSchema = z.object({
+  routine_id: z.uuid(),
+  routine_name: z.string(),
+  step_no: z.number().int().positive(),
+  step_count: z.number().int().positive(),
 });
 const routineSchema = z.object({
   routine_id: z.string(),
@@ -254,12 +260,15 @@ export async function runReminders(deps: {
   );
   const moreHabits = await pages("due_reminders", MAX_PAGES, (raw) => {
     const r = reminderSchema.safeParse(raw);
-    return r.success
-      ? {
-          message: reminderMessage(r.data, random),
-          subscriptions: r.data.subscriptions,
-        }
-      : null;
+    if (!r.success) return null;
+    const ctx = stepContextSchema.safeParse(raw);
+    return {
+      message: reminderMessage(
+        ctx.success ? { ...r.data, ...ctx.data } : r.data,
+        random,
+      ),
+      subscriptions: r.data.subscriptions,
+    };
   });
   // Stopped by the budget or the page cap with a full last page: reminders
   // may still be due. Logged, so a saturated minute is visible.

@@ -98,7 +98,8 @@ describe("runReminders", () => {
             },
             // An older function's row, without the new columns.
             reminder("h3", [sub("c")]),
-            // A context of the wrong type is malformed, not sent.
+            // A bad context still sends, as the plain habit reminder: the row
+            // is already logged, so dropping it would lose the push.
             { ...reminder("h4", [sub("d")]), ...ctx, step_no: "2" },
             { ...reminder("h5", [sub("e")]), ...ctx, step_count: 1.5 },
             { ...reminder("h6", [sub("f")]), ...ctx, routine_id: "r1" },
@@ -109,7 +110,7 @@ describe("runReminders", () => {
     });
     const send = vi.fn(async () => {});
     const out = await runReminders({ admin, send, random: () => 0 });
-    expect(out).toEqual({ ...ZERO, sent: 3, malformed: 4 });
+    expect(out).toEqual({ ...ZERO, sent: 7, malformed: 0 });
     const payloads = send.mock.calls.map((c) =>
       JSON.parse((c as unknown as [unknown, string])[1]),
     );
@@ -120,9 +121,13 @@ describe("runReminders", () => {
       ],
       ["habit-h2", "/today?habit=h2"],
       ["habit-h3", "/today?habit=h3"],
+      ["habit-h4", "/today?habit=h4"],
+      ["habit-h5", "/today?habit=h5"],
+      ["habit-h6", "/today?habit=h6"],
+      ["habit-h7", "/today?habit=h7"],
     ]);
     expect(payloads[0].body).toMatch(/^Step 2 of 3 in Morning\. /);
-    expect(payloads[1].body).not.toMatch(/^Step /);
+    for (const p of payloads.slice(1)) expect(p.body).not.toMatch(/^Step /);
   });
 
   it("reports a due_routine_reminders error and still sends habit reminders", async () => {
