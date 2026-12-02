@@ -703,7 +703,20 @@ describe("RoutineForm sub-steps", { timeout: 20_000 }, () => {
     );
     await user.click(add);
     await user.type(screen.getByLabelText("Sub-step 4 for Skincare"), "   ");
-    expect(rows("Skincare")).toEqual(["Cleanse", "", "  Tone ", "   "]);
+    // Invisible only: trim() keeps it, but the server would clean it empty.
+    const zeroWidth = String.fromCharCode(0x200b, 0xfeff);
+    await user.click(add);
+    await user.type(
+      screen.getByLabelText("Sub-step 5 for Skincare"),
+      zeroWidth,
+    );
+    expect(rows("Skincare")).toEqual([
+      "Cleanse",
+      "",
+      "  Tone ",
+      "   ",
+      zeroWidth,
+    ]);
     await user.click(screen.getByRole("button", { name: "Save routine" }));
     expect(savedSteps()[0]?.substeps).toEqual(["Cleanse", "  Tone "]);
   });

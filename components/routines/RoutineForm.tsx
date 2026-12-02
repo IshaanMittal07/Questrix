@@ -9,6 +9,7 @@ import { IconPicker } from "@/components/icons/IconPicker";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { ICON_ART, type HabitIconKey } from "@/lib/habits/icon-art";
+import { cleanHabitText } from "@/lib/habits/limits";
 import { saveRoutine } from "@/lib/routines/actions";
 import {
   ROUTINE_TEMPLATES,
@@ -158,7 +159,7 @@ export function RoutineForm({ habits, initial }: Props) {
             habit_id: s.habitId,
             duration_seconds: s.durationSeconds,
             // Blank rows are dropped rather than rejected.
-            substeps: s.substeps.filter((x) => x.trim() !== ""),
+            substeps: s.substeps.filter((x) => cleanHabitText(x) !== ""),
           })),
           reminder_time: remind ? reminderTime : null,
           // Kept with the reminder off, unless hidden and empty.
