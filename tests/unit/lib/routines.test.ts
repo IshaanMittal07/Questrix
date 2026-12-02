@@ -28,6 +28,7 @@ const step = (over: Partial<RoutineStepView> = {}): RoutineStepView => ({
   kind: "scheduled",
   targetPerDay: 1,
   durationSeconds: null,
+  substeps: [],
   ...over,
 });
 
@@ -200,8 +201,12 @@ describe("routineSaveSchema", () => {
     icon: "sun",
     template_key: "morning",
     steps: [
-      { habit_id: uuid(1), duration_seconds: null },
-      { habit_id: uuid(2), duration_seconds: 300 },
+      { habit_id: uuid(1), duration_seconds: null, substeps: [] },
+      {
+        habit_id: uuid(2),
+        duration_seconds: 300,
+        substeps: ["Warm up", "Stretch"],
+      },
     ],
   };
   const issue = (input: unknown) =>

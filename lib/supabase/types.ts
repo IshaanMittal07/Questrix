@@ -1303,6 +1303,7 @@ export type Database = {
           habit_id: string;
           position: number;
           routine_id: string;
+          substeps: string[];
           user_id: string;
         };
         ComputedFields: never;
@@ -1311,6 +1312,7 @@ export type Database = {
           habit_id: string;
           position: number;
           routine_id: string;
+          substeps?: string[];
           user_id: string;
         };
         Update: {
@@ -1318,6 +1320,7 @@ export type Database = {
           habit_id?: string;
           position?: number;
           routine_id?: string;
+          substeps?: string[];
           user_id?: string;
         };
         Relationships: [
@@ -1673,6 +1676,10 @@ export type Database = {
           local_date: string;
           points: number;
           reminder_time: string;
+          routine_id: string;
+          routine_name: string;
+          step_count: number;
+          step_no: number;
           streak: number;
           subscriptions: Json;
           title: string;
@@ -1798,6 +1805,7 @@ export type Database = {
       };
       require_onboarded: { Args: { p_uid: string }; Returns: undefined };
       routine_rate_limit: { Args: { p_uid: string }; Returns: undefined };
+      routine_substeps_valid: { Args: { p: string[] }; Returns: boolean };
       save_push_subscription: {
         Args: {
           p_auth: string;

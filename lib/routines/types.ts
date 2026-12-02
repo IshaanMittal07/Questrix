@@ -11,6 +11,9 @@ export const ROUTINE_LIMITS = {
   stepsMax: 20,
   durationMin: 10,
   durationMax: 3600,
+  /** Sub-steps per step, and characters per sub-step (20261204000100). */
+  substepsMax: 10,
+  substepMax: 60,
 } as const;
 
 /** One step as the client sees it: the habit's own fields, joined. */
@@ -21,6 +24,8 @@ export type RoutineStepView = {
   kind: "scheduled" | "anytime";
   targetPerDay: number;
   durationSeconds: number | null;
+  /** Short guides ticked off in the player; they save nothing. */
+  substeps: string[];
 };
 
 export type RoutineView = {

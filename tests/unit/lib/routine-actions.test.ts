@@ -70,8 +70,8 @@ const valid = {
   icon: "sun",
   template_key: "morning",
   steps: [
-    { habit_id: H1, duration_seconds: 300 },
-    { habit_id: H2, duration_seconds: null },
+    { habit_id: H1, duration_seconds: 300, substeps: ["Fill a glass"] },
+    { habit_id: H2, duration_seconds: null, substeps: [] },
   ],
 };
 

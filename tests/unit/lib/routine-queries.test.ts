@@ -112,6 +112,7 @@ describe("listRoutines", () => {
             kind: "anytime",
             targetPerDay: 1,
             durationSeconds: 300,
+            substeps: [],
           },
           {
             habitId: "c",
@@ -120,6 +121,7 @@ describe("listRoutines", () => {
             kind: "scheduled",
             targetPerDay: 1,
             durationSeconds: null,
+            substeps: [],
           },
           {
             habitId: "d",
@@ -128,6 +130,7 @@ describe("listRoutines", () => {
             kind: "scheduled",
             targetPerDay: 3,
             durationSeconds: null,
+            substeps: [],
           },
         ],
       },

@@ -30,7 +30,11 @@ export type StepChoice = {
   template_key: string | null;
 };
 
-type Step = { habitId: string; durationSeconds: number | null };
+type Step = {
+  habitId: string;
+  durationSeconds: number | null;
+  substeps: string[];
+};
 
 const DURATIONS = [
   0, 60, 120, 300, 600, 900, 1200, 1500, 1800, 2700, 3000, 3600,
@@ -89,6 +93,7 @@ export function RoutineForm({ habits, initial }: Props) {
     initial?.steps.map((s) => ({
       habitId: s.habitId,
       durationSeconds: s.durationSeconds,
+      substeps: s.substeps,
     })) ?? [],
   );
   const [adding, setAdding] = useState("");
@@ -119,6 +124,7 @@ export function RoutineForm({ habits, initial }: Props) {
       suggested.map((x) => ({
         habitId: x.habit.id,
         durationSeconds: x.durationSeconds,
+        substeps: [],
       })),
     );
     setError(undefined);
@@ -151,6 +157,8 @@ export function RoutineForm({ habits, initial }: Props) {
           steps: steps.map((s) => ({
             habit_id: s.habitId,
             duration_seconds: s.durationSeconds,
+            // Blank rows are dropped rather than rejected.
+            substeps: s.substeps.filter((x) => x.trim() !== ""),
           })),
           reminder_time: remind ? reminderTime : null,
           // Kept with the reminder off, unless hidden and empty.
@@ -326,6 +334,18 @@ export function RoutineForm({ habits, initial }: Props) {
                         <span aria-hidden="true">✕</span>
                       </Button>
                     </span>
+                    <SubstepEditor
+                      id={fid(`sub-${i}`)}
+                      title={title}
+                      value={s.substeps}
+                      onChange={(substeps) =>
+                        setSteps((list) =>
+                          list.map((x, j) =>
+                            j === i ? { ...x, substeps } : x,
+                          ),
+                        )
+                      }
+                    />
                   </li>
                 );
               })}
@@ -371,7 +391,7 @@ export function RoutineForm({ habits, initial }: Props) {
                 onClick={() => {
                   setSteps((list) => [
                     ...list,
-                    { habitId: adding, durationSeconds: null },
+                    { habitId: adding, durationSeconds: null, substeps: [] },
                   ]);
                   setAdding("");
                 }}
@@ -453,6 +473,90 @@ export function RoutineForm({ habits, initial }: Props) {
           {pending ? "Saving…" : initial ? "Save routine" : "Create routine"}
         </Button>
       </form>
+    </div>
+  );
+}
+
+/**
+ * A step's sub-steps (20261204000100): short guides the player shows as a
+ * tick list. Collapsed until there are some, so a plain step stays one row.
+ */
+function SubstepEditor({
+  id,
+  title,
+  value,
+  onChange,
+}: {
+  id: string;
+  title: string;
+  value: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const full = value.length >= ROUTINE_LIMITS.substepsMax;
+
+  function add() {
+    if (full) return;
+    onChange([...value, ""]);
+    // Focus the new row once it renders.
+    requestAnimationFrame(() =>
+      document.getElementById(`${id}-${value.length}`)?.focus(),
+    );
+  }
+
+  return (
+    <div className="flex basis-full flex-col gap-1 pl-7">
+      {value.length > 0 ? (
+        <ul
+          aria-label={`Sub-steps for ${title}`}
+          className="flex flex-col gap-1"
+        >
+          {value.map((text, k) => (
+            <li key={k} className="flex items-center gap-1">
+              <label htmlFor={`${id}-${k}`} className="sr-only">
+                Sub-step {k + 1} for {title}
+              </label>
+              <input
+                id={`${id}-${k}`}
+                value={text}
+                maxLength={ROUTINE_LIMITS.substepMax}
+                autoComplete="off"
+                placeholder="e.g. Cleanse"
+                onChange={(e) =>
+                  onChange(value.map((x, j) => (j === k ? e.target.value : x)))
+                }
+                onKeyDown={(e) => {
+                  // Enter adds the next row instead of submitting the form.
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    add();
+                  }
+                }}
+                className="bg-surface-2 text-text min-h-11 min-w-0 flex-1 rounded-xl border border-white/10 px-3 text-sm"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`Remove sub-step ${k + 1} from ${title}`}
+                onClick={() => onChange(value.filter((_, j) => j !== k))}
+              >
+                <span aria-hidden="true">✕</span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <button
+        type="button"
+        onClick={add}
+        disabled={full}
+        aria-label={full ? undefined : `Add sub-step to ${title}`}
+        className="text-cyan min-h-11 self-start text-sm font-semibold disabled:opacity-50"
+      >
+        {full
+          ? `${ROUTINE_LIMITS.substepsMax} sub-steps (the most)`
+          : "+ Add sub-step"}
+      </button>
     </div>
   );
 }

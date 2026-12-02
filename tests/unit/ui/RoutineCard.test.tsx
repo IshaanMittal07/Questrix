@@ -25,6 +25,7 @@ const step = (
   kind: "scheduled",
   targetPerDay: 1,
   durationSeconds: null,
+  substeps: [],
   ...over,
 });
 
