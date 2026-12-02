@@ -199,13 +199,16 @@ export function RoutinePlayer({
 
             {step.durationSeconds !== null && !blocked ? (
               // Keyed per step, so each step's timer starts fresh.
-              <StepTimer key={index} seconds={step.durationSeconds} />
+              <StepTimer
+                key={`timer-${index}`}
+                seconds={step.durationSeconds}
+              />
             ) : null}
 
-            {step.substeps.length > 0 ? (
+            {step.substeps.length > 0 && !blocked ? (
               // Keyed per step, so ticks start clear on each step.
               <SubstepList
-                key={index}
+                key={`subs-${index}`}
                 title={step.title}
                 items={step.substeps}
               />

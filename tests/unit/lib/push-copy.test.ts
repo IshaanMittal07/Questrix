@@ -119,6 +119,13 @@ describe("reminderMessage for a routine step", () => {
     }
   });
 
+  it("doesn't double the stop after a name ending in punctuation", () => {
+    for (const name of ["Morning!", "Ready?", "Wind down."]) {
+      const m = reminderMessage(row({ ...ctx, routine_name: name }), () => 0);
+      expect(m.body.startsWith(`Step 2 of 4 in ${name} `)).toBe(true);
+    }
+  });
+
   it("keeps the streak line after the step prefix", () => {
     const m = reminderMessage(row({ ...ctx, streak: 5 }), () => 0);
     expect(m.body).toMatch(/^Step 2 of 4 in Morning\. /);

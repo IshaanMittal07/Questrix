@@ -481,4 +481,29 @@ describe("RoutinePlayer sub-steps", () => {
     expect(box("Rinse")).not.toBeChecked();
     expect(box("Dry")).not.toBeChecked();
   });
+  it("shows a timer and sub-steps together without a key clash", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      play(
+        [step("a", { durationSeconds: 60, substeps: ["Warm up"] })],
+        [habit("a")],
+      );
+      expect(screen.getByRole("timer")).toBeInTheDocument();
+      expect(box("Warm up")).toBeInTheDocument();
+      expect(
+        err.mock.calls.some((c) => String(c[0]).includes("same key")),
+      ).toBe(false);
+    } finally {
+      err.mockRestore();
+    }
+  });
+
+  it("hides sub-steps on a step that can't be done", () => {
+    play(
+      [step("a", { substeps: ["Cleanse"] })],
+      [habit("a", { done: 1, target: 1 })],
+    );
+    expect(screen.getByText("Already done today.")).toBeInTheDocument();
+    expect(screen.queryByRole("group")).toBeNull();
+  });
 });

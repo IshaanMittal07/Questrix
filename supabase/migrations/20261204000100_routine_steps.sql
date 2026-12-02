@@ -320,22 +320,21 @@ as $$
   from due d
   cross join win
   join logged l on l.habit_id = d.habit_id and l.local_date = d.local_date and l.reminder_time = d.t
+  -- From the habit's own steps (routine_steps_habit_idx), the first routine
+  -- in list order; then its active steps up to this one, and in all. The
+  -- habit itself is active (it's due), so it counts itself.
   left join lateral (
-    select x.routine_id, x.routine_name, x.step_no, x.step_count
-    from (
-      select r.id as routine_id, r.name as routine_name, r.sort_order, r.created_at,
-             (row_number() over (partition by r.id order by rs.position))::int as step_no,
-             (count(*) over (partition by r.id))::int as step_count,
-             rs.habit_id
-      from public.routines r
-      join public.routine_steps rs on rs.routine_id = r.id
-      join public.habits h on h.id = rs.habit_id and h.archived_at is null
-      where r.user_id = d.user_id
-        and exists (select 1 from public.routine_steps rs2
-                    where rs2.routine_id = r.id and rs2.habit_id = d.habit_id)
-    ) x
-    where x.habit_id = d.habit_id
-    order by x.sort_order, x.created_at, x.routine_id
+    select r.id as routine_id, r.name as routine_name,
+           (select count(*) from public.routine_steps s
+            join public.habits h on h.id = s.habit_id and h.archived_at is null
+            where s.routine_id = r.id and s.position <= rs.position)::int as step_no,
+           (select count(*) from public.routine_steps s
+            join public.habits h on h.id = s.habit_id and h.archived_at is null
+            where s.routine_id = r.id)::int as step_count
+    from public.routine_steps rs
+    join public.routines r on r.id = rs.routine_id
+    where rs.habit_id = d.habit_id and rs.user_id = d.user_id
+    order by r.sort_order, r.created_at, r.id
     limit 1
   ) rc on true;
 $$;

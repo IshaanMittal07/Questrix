@@ -551,7 +551,11 @@ function SubstepEditor({
         type="button"
         onClick={add}
         disabled={full}
-        aria-label={full ? undefined : `Add sub-step to ${title}`}
+        aria-label={
+          full
+            ? `${title}: ${ROUTINE_LIMITS.substepsMax} sub-steps (the most)`
+            : `Add sub-step to ${title}`
+        }
         className="text-cyan min-h-11 self-start text-sm font-semibold disabled:opacity-50"
       >
         {full
