@@ -1,7 +1,7 @@
 -- #52 / H19: the private schema is out of the API's reach.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(17);
 
 select has_schema('private');
 
@@ -19,12 +19,14 @@ grant execute on function private.pgtap_probe() to anon, authenticated, service_
 grant select on private.pgtap_probe_t to anon, authenticated, service_role;
 
 -- The error message, so a missing object grant can't pass for the schema.
--- set local role is undone when the handler rolls back its subtransaction.
+-- On an error the handler's rollback undoes set local role; on success it
+-- would outlive the call, so reset it.
 create function pg_temp.call_as(p_role text, p_sql text) returns text
 language plpgsql as $$
 begin
   execute format('set local role %I', p_role);
   execute p_sql;
+  reset role;
   return 'ok';
 exception when others then
   return sqlstate || ': ' || sqlerrm;
@@ -48,6 +50,7 @@ language sql security definer set search_path = '' as $$ select private.pgtap_pr
 grant execute on function public.pgtap_probe_caller() to authenticated;
 select is(pg_temp.call_as('authenticated', 'select public.pgtap_probe_caller()'), 'ok',
           'a SECURITY DEFINER caller reaches a private helper for authenticated');
+select is(current_user::text, 'postgres', 'call_as leaves the role as it found it');
 
 select * from finish();
 rollback;
