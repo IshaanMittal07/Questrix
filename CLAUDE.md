@@ -28,6 +28,7 @@ pnpm exec supabase gen types typescript --local > lib/supabase/types.ts
 
 - **The server is authoritative for points, streaks and purchases.** The client never computes or writes a balance. All of that logic lives in SECURITY DEFINER Postgres functions that `set search_path = ''`, schema-qualify names and derive the user from `auth.uid()`.
 - Every table has RLS and pgTAP tests for its policies.
+- New internal SQL helpers (called only by SECURITY DEFINER functions, triggers or CHECKs) go in the `private` schema, not `public` (DECISIONS H19).
 - Never commit secrets. Secrets go in `.env.local` and the host's env settings, and `.env.example` holds names only. The service-role key is used only in `import 'server-only'` files.
 - Install the latest stable versions with `pnpm add`. Never invent versions. If the plan conflicts with current docs, follow the docs and record the deviation.
 
