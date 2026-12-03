@@ -1,45 +1,53 @@
 -- #52 / H19: the private schema is out of the API's reach.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(16);
 
 select has_schema('private');
 
--- No API role can even look up names in it.
+-- No API role (nor the role PostgREST logs in as) can look up names in it.
 select ok(not has_schema_privilege(r, 'private', 'usage'), r || ' has no USAGE on private')
-from unnest(array['anon', 'authenticated', 'service_role']) r;
+from unnest(array['anon', 'authenticated', 'service_role', 'authenticator']) r;
 select ok(not has_schema_privilege(r, 'private', 'create'), r || ' has no CREATE on private')
 from unnest(array['anon', 'authenticated', 'service_role']) r;
 
--- A new function or table there can't be reached by an API role: calls
--- and reads fail on the schema (no USAGE), whatever the object's grants.
+-- The schema is the barrier, not the objects' grants: even with EXECUTE
+-- and SELECT granted (as by mistake), calls and reads fail on the schema.
 create function private.pgtap_probe() returns int language sql as $$ select 1 $$;
 create table private.pgtap_probe_t (id int);
+grant execute on function private.pgtap_probe() to anon, authenticated, service_role;
+grant select on private.pgtap_probe_t to anon, authenticated, service_role;
 
+-- The error message, so a missing object grant can't pass for the schema.
+-- set local role is undone when the handler rolls back its subtransaction.
 create function pg_temp.call_as(p_role text, p_sql text) returns text
 language plpgsql as $$
 begin
   execute format('set local role %I', p_role);
   execute p_sql;
-  reset role;
   return 'ok';
 exception when others then
-  reset role;
-  return sqlstate;
+  return sqlstate || ': ' || sqlerrm;
 end $$;
 
-select is(pg_temp.call_as(r, 'select private.pgtap_probe()'), '42501',
-          r || ' cannot call a private function')
+select is(pg_temp.call_as(r, 'select private.pgtap_probe()'),
+          '42501: permission denied for schema private',
+          r || ' cannot call a private function, even with EXECUTE')
 from unnest(array['anon', 'authenticated', 'service_role']) r;
-select is(pg_temp.call_as(r, 'select * from private.pgtap_probe_t'), '42501',
-          r || ' cannot read a private table')
-from unnest(array['anon', 'authenticated', 'service_role']) r;
-select ok(not has_table_privilege(r, 'private.pgtap_probe_t', 'select'),
-          r || ' has no grant on a new private table')
+select is(pg_temp.call_as(r, 'select * from private.pgtap_probe_t'),
+          '42501: permission denied for schema private',
+          r || ' cannot read a private table, even with SELECT')
 from unnest(array['anon', 'authenticated', 'service_role']) r;
 
 -- The owner (what SECURITY DEFINER callers run as) still can.
 select is(private.pgtap_probe(), 1, 'postgres can call a private helper');
+
+-- And through a SECURITY DEFINER caller, an API role can use the helper.
+create function public.pgtap_probe_caller() returns int
+language sql security definer set search_path = '' as $$ select private.pgtap_probe() $$;
+grant execute on function public.pgtap_probe_caller() to authenticated;
+select is(pg_temp.call_as('authenticated', 'select public.pgtap_probe_caller()'), 'ok',
+          'a SECURITY DEFINER caller reaches a private helper for authenticated');
 
 select * from finish();
 rollback;
