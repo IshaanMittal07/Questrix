@@ -29,7 +29,8 @@ select is((select array_agg(c.relname::text order by c.relname) from pg_class c
   null, 'every public table has RLS enabled');
 select is((select array_agg(p.proname::text order by p.proname) from pg_proc p
            join pg_namespace n on n.oid = p.pronamespace
-           where n.nspname = 'public' and p.prosecdef
+           -- private too (H19): a helper there may be SECURITY DEFINER.
+           where n.nspname in ('public', 'private') and p.prosecdef
              and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')),
   null, 'every SECURITY DEFINER function pins search_path');
 select is((select array_agg(p.proname::text order by p.proname) from pg_proc p
